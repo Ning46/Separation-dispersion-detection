@@ -1,0 +1,7 @@
+"method","ref","A","B","C","C_minus_B"
+"bayesglm","A",-4.41,5.03,5.03,0
+"bayesglm","B",-5.3,5.65,5.99,0.34
+"Firth (brglm2)","A",-4.11,4.11,4.11,0
+"Firth (brglm2)","B",-4.11,4.11,4.11,0
+"Firth (logistf)","A",-4.11,4.11,4.11,0
+"Firth (logistf)","B",-4.11,4.11,4.11,0

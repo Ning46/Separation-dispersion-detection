@@ -1,0 +1,8 @@
+"method","n_tested","raw05_pos","raw05_neg","BH05_pos","BH05_neg","fp_rate_neg"
+"baseline_all",100,18,0,8,0,0
+"baseline_filt",89,18,0,9,0,0
+"edgeR_none",0,0,0,0,0,NA
+"edgeR_TMM",100,18,10,13,1,0.142857142857143
+"edgeR_TMM_filt",0,0,0,0,0,NA
+"firth_qplr_all",100,23,0,15,0,0
+"firth_qplr_filt",89,23,0,15,0,0
