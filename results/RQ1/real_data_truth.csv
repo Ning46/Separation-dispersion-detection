@@ -1,4 +1,4 @@
 "dataset","n_tested","n_positive","n_splits"
 "pe",100,30,NA
 "cptac",1410,39,NA
-"mock",3568,0,10
+"mock",3568,0,30

@@ -1,6 +1,6 @@
 ---
-title: "Separation and Dispersion in Count-Based Differential Detection for Proteomics"
-subtitle: "Statistical Genomics Analysis — Group Project"
+title: "Separation and dispersion in peptide detection counts"
+subtitle: "Statistical Genomics — Group 8: Yining, Anita, Xena"
 format:
   pdf:
     pdf-engine: xelatex
@@ -10,1203 +10,949 @@ format:
     fontsize: 10pt
     geometry: margin=20mm
     colorlinks: true
+    include-in-header:
+      text: |
+        \usepackage{float}
+        \usepackage{booktabs}
+        \raggedbottom
 execute:
   echo: false
   warning: false
   message: false
 ---
 
-```{r setup}
+
+```{r}
 #| label: setup
 library(ggplot2)
 library(dplyr)
 library(tidyr)
 library(knitr)
-
-# RQ1 and RQ3 read their own pre-computed CSVs (written by RQ1/tests.R and
-# RQ3/RQ3.R once, at the end of each script) instead of being source()d here.
-# That means this render never needs QFeatures/msqrob2/limma/arm/brglm2/
-# logistf/edgeR etc. just to show their results. Run RQ1/tests.R (which
-# itself sources RQ3/RQ3.R) once after changing the analysis to refresh them.
-rq1_dir <- "results/RQ1"
-rq2_dir <- "results/RQ2"
-rq3_dir <- "results/RQ3"
-
-comparison   <- read.csv(file.path(rq1_dir, "irls_comparison.csv"))
-inv_out      <- read.csv(file.path(rq1_dir, "inv_out.csv"))
-scale_out    <- read.csv(file.path(rq1_dir, "scale_out.csv"))
-sim_settings <- read.csv(file.path(rq1_dir, "sim_settings.csv"))
-sim_summary  <- read.csv(file.path(rq1_dir, "sim_summary.csv"))
-mock_rq1     <- read.csv(file.path(rq1_dir, "mock_rq1.csv"))
-truth        <- read.csv(file.path(rq1_dir, "real_data_truth.csv"))
-sim_rq3_summary <- read.csv(file.path(rq3_dir, "sim_rq3_summary.csv"))
-mock_rq3        <- read.csv(file.path(rq3_dir, "mock_rq3.csv"))
-
-toy_pseudocount <- read.csv(file.path(rq1_dir, "toy_pseudocount.csv"))
-toy_bayes       <- read.csv(file.path(rq1_dir, "toy_bayes.csv"))
-toy_firth       <- read.csv(file.path(rq1_dir, "toy_firth.csv"))
-
-sep_z <- read.csv(file.path(rq1_dir, "sep_z.csv"), check.names = FALSE)
-rownames(sep_z) <- sep_z$method
-sep_z$method <- NULL
-sep_z <- as.matrix(sep_z)
-
-type1_D <- list(by_n = read.csv(file.path(rq1_dir, "type1_by_n.csv")))
-
-est_A <- read.csv(file.path(rq1_dir, "est_A.csv"))
-rownames(est_A) <- est_A$method
-
-real_rq1 <- list(pe = read.csv(file.path(rq1_dir, "real_rq1_pe.csv")),
-                  cptac = read.csv(file.path(rq1_dir, "real_rq1_cptac.csv")))
-rownames(real_rq1$pe) <- real_rq1$pe$method
-rownames(real_rq1$cptac) <- real_rq1$cptac$method
-
-real_rq3 <- list(pe = read.csv(file.path(rq3_dir, "real_rq3_pe.csv")),
-                  cptac = read.csv(file.path(rq3_dir, "real_rq3_cptac.csv")))
-rownames(real_rq3$pe) <- real_rq3$pe$method
-rownames(real_rq3$cptac) <- real_rq3$cptac$method
-
-pe_is_ecoli   <- rep(c(TRUE, FALSE), c(truth$n_positive[truth$dataset == "pe"],
-                                        truth$n_tested[truth$dataset == "pe"] - truth$n_positive[truth$dataset == "pe"]))
-cptac_is_ups  <- rep(c(TRUE, FALSE), c(truth$n_positive[truth$dataset == "cptac"],
-                                        truth$n_tested[truth$dataset == "cptac"] - truth$n_positive[truth$dataset == "cptac"]))
-mock_designs  <- vector("list", truth$n_splits[truth$dataset == "mock"])
-mock_cnt      <- list(Y = matrix(nrow = truth$n_tested[truth$dataset == "mock"], ncol = 0))
-
-# Fixed, non-cycled colour for each of the 8 dispersion/variance-model variants,
-# used consistently across every RQ2 figure (Section 3).
-method_levels <- c("DB", "DU", "PB", "PU", "Clean", "Rate", "Matched", "Eff")
-method_colors <- c(DB = "#257de0", DU = "#f47230", PB = "#00b894", PU = "#f2a600",
-                    Clean = "#ee7fac", Rate = "#008a17", Matched = "#6a4ce2", Eff = "#ec4647")
-
-theme_set(
-  theme_minimal(base_size = 9) +
-    theme(panel.grid.minor = element_blank(),
-          panel.grid.major = element_line(linewidth = 0.25, colour = "#e7e7e7"),
-          axis.line = element_line(linewidth = 0.3, colour = "#c2c2c2"),
-          legend.position = "bottom",
-          strip.text = element_text(face = "bold"))
-)
-
-design     <- read.csv(file.path(rq2_dir, "design.csv"))
-mechanism  <- read.csv(file.path(rq2_dir, "mechanism.csv"))
-pe_diag    <- read.csv(file.path(rq2_dir, "pe_diagnostics.csv"))
-simulation <- read.csv(file.path(rq2_dir, "simulation.csv"))
-strata     <- read.csv(file.path(rq2_dir, "strata.csv"))
-null_hist  <- read.csv(file.path(rq2_dir, "null_histogram.csv"))
-checks_rq2 <- read.csv(file.path(rq2_dir, "checks_RQ2.csv"))
-pilot      <- read.csv(file.path(rq2_dir, "pilot.csv"))
-real_res   <- read.csv(file.path(rq2_dir, "real_results.csv"))
-
-simulation$method <- factor(simulation$method, levels = method_levels)
-strata$method     <- factor(strata$method, levels = method_levels)
-real_res$method   <- factor(real_res$method, levels = method_levels)
+knitr::opts_chunk$set(fig.pos="H",fig.align="center",fig.width=6.4,fig.height=2.7)
+source("audit.R")
+fmt <- function(x) sprintf("%.3f",round(x,3)) # round first, as kable(digits=3) does
+options(knitr.kable.NA="--")
+s1 <- function(m,v,k="D") fmt(q1[q1$method==m & q1$setting==k,v])
+s2 <- function(k,m,v) fmt(simulation[simulation$scenario==k & simulation$method==m,v])
+s3 <- function(k,m,v) fmt(q3[q3$setting==k & q3$method==m,v])
+tab <- function(x,cap=NULL,digits=3) kable(x,booktabs=TRUE,row.names=FALSE,digits=digits,
+                                         caption=cap,linesep="")
+labels1 <- c(pc0.01_wald="PC 0.01 Wald",pc0.1_wald="DB (PC 0.1 Wald)",
+  pc0.5_wald="PC 0.5 Wald",pc0.1_qlr="PC 0.1 quasi-LR",bayes_wald="Bayes scaled",
+  bayes_u_wald="Bayes unscaled",firth_wald="Firth Wald",
+  firth_qplr="Firth quasi-PLR",firth_plr1="Firth PLR (unit)")
+lab <- function(m) unname(labels1[m])
+rq1_sep_onoff <- read1("sep_by_class")$sep[read1("sep_by_class")$type=="onoff"]
+ci_toy <- read1("toy_profile_ci")
+method_levels <- c("DB","DU","PB","PU","Clean","Rate","Matched","Eff")
+method_colors <- c(DB="#285d94",DU="#c35a1d",PB="#319884",PU="#d39a17",Clean="#883b89",
+                   Rate="#518535",Matched="#756fa1",Eff="#bb3c50")
+theme_set(theme_minimal(base_size=9)+theme(panel.grid.minor=element_blank(),
+  panel.grid.major=element_line(linewidth=.25,colour="#dddddd"),
+  legend.position="bottom",strip.text=element_text(face="bold")))
+simulation$method <- factor(simulation$method,levels=method_levels)
+strata$method <- factor(strata$method,levels=method_levels)
+real_res$method <- factor(real_res$method,levels=method_levels)
 ```
 
-# 1. Common methods and simulation design
+# 1. Study design
 
-## 1.1. Data and preprocessing
+We evaluate the count component of the `msqrob2` hurdle model
+(Goeminne et al. 2020). For each protein we ask whether the probability of
+detecting a peptide changes between conditions. We study three decisions in
+turn. How should the test handle separation? How should it estimate
+dispersion? Which approaches from the course transfer to peptide counts?
 
-We work with three datasets: `pe` (from
-`msqrob2`), CPTAC, and a mock comparison. `pe` is a human background with
-E. coli proteins spiked in at different levels. CPTAC is a yeast background
-with UPS1 proteins spiked in, compared at two concentrations with 3 samples
-each. Mock is nine samples from a single real condition, split into two
-groups at random, so anything that comes out significant there is by
-definition a false positive.
+## 1.1 Data and contrasts
 
-For all three, we start from the raw peptide table and turn each peptide
-into a simple yes/no: was it detected in this sample, or is the intensity
-missing. Summing that 0/1 indicator over the peptides belonging to one
-protein gives the protein-level count $y$ we actually model, out of $n$
-peptides total for that protein. This is the same count component msqrob2
-already uses — we are not changing what gets counted, only how it gets
-modelled afterwards.
-
-Only CPTAC and `pe` have a real ground truth: a protein is a true positive
-if it belongs to the spiked-in set (UPS1 for CPTAC, E. coli for `pe`, the
-latter identified from its UniProt accession), and a true negative
-otherwise. Mock has no true positives by design.
-
-## 1.2. Baseline model and common statistical interface
-
-The count component in msqrob2 fits, for every protein, a binomial GLM on
-`cbind(y, n - y)` with a logit link, with a small pseudo-count (0.1) added
-to both sides so that proteins with 0 or $n$ detections do not blow up. From
-that fit we get a dispersion (residual deviance over residual degrees of
-freedom), which is shrunk towards a common value across all proteins with
-limma's empirical Bayes moderation, and optionally not allowed to go below
-1. A Wald t-test on a chosen contrast then uses this moderated dispersion
-together with the model's own covariance matrix.
-
-We rebuilt this exact recipe as two small, general functions,
-`fit_baseline()` and `test_contrast()` (in `evaluation.R`), rather than
-calling `msqrobGlm()` directly. Every method tried later, in RQ1, RQ2 and
-RQ3, plugs into these same two functions and only swaps out the fitter or
-the dispersion estimate. That way, any difference we see between methods
-comes from the statistics, not from how the test itself is carried out.
-
-## 1.3. Evaluation metrics
-
-Every method is judged on the same set of numbers, computed the same way
-regardless of which method produced the p-values:
-
-- **Type I error**, at 0.05 and 0.01, and the full null p-value
-  distribution — a well calibrated method should look close to uniform
-  everywhere, not just close on average at one threshold.
-- **Power**, and the false discovery proportion actually achieved after BH
-  correction at a nominal 5%, looked at separately for moderate effects and
-  for on/off (separation-causing) effects, since these stress a method in
-  different ways.
-- **Bias and spread** of the estimated log odds ratio, on the proteins
-  where that estimate is finite.
-- **Invariance**: does the result change if the reference level is flipped
-  or sum coding is used instead? It should not.
-- A few **diagnostics**: how often a fit lands on the dispersion bound, how
-  often it is flagged as (quasi-)separated, how often it fails outright, and
-  how many proteins get dropped by a filter before fitting.
-- **Computation time**, mainly relevant once the peptide-level model comes
-  in, since it is far slower than the eight protein-level variants.
-
-These are exactly the numbers summarised in `results/RQ2/simulation.csv`,
-`results/RQ2/strata.csv` and `results/RQ2/null_histogram.csv`, and used throughout
-Sections 2–4.
-
-## 1.4. Simulation design
-
-Simulating counts directly from a binomial distribution would be circular:
-it would reproduce neither the under- nor the over-dispersion we are
-actually trying to explain. Instead, we simulate at the peptide level and
-only aggregate to protein counts afterwards. For protein $i$, peptide $k$
-and sample $j$ in group $x_j \in \{0,1\}$:
-$$\text{logit } P(D_{ikj}=1) = \alpha_i + b_{ik} + \beta_i x_j + u_j,$$
-where $b_{ik}\sim N(0,\sigma_b^2)$ is how much that one peptide's
-detectability differs from its protein's average, and $u_j\sim
-N(0,\sigma_u^2)$ is a sample-level effect shared by every protein in that
-sample — the kind of thing loading or instrument performance would cause.
-The protein-level count is simply $y_{ij}=\sum_k D_{ikj}$.
-
-We vary $\sigma_b$ (`b`) and $\sigma_u$ (`u`) across seven scenarios
-(`results/RQ2/design.csv`): a baseline with neither, one with only peptide
-heterogeneity, one with only a sample effect, one with both, and three more
-that keep both nuisance parameters fixed but change the number of samples
-per group (3, 5 or 10), to see whether sample size changes the picture. In
-every scenario, 500 proteins are generated with a mix of roughly 80% null,
-10% moderate effect and 10% large on/off effect, with 150 independent
-replicates per scenario so that type I error and power can be estimated
-precisely rather than read off a single noisy run.
-
-# 2. RQ1 — Separation
-
-## 2.1. Methods
-
-For RQ1 we compare three ways of handling separation, and test all three on
-the toy dataset from Section 1: 3 vs 3 samples, 10 peptides, 0/10 detected in
-condition A and 10/10 in condition B — complete separation by construction.
-
-In the pseudo-count method we add a small `priorCount` to the detection
-numbers to avoid separation. We tried priorCount 0.01, 0.1 and 0.5. One
-disadvantage of this method is that the estimate depends a great deal on the
-pseudo-count chosen, as the toy data already shows:
+For protein $i$ and sample $j$, $y_{ij}$ is the number of detected peptides
+among $n_i$ peptides assigned to the protein. For `pe` we summed non-missing
+peptide intensities as binary indicators and checked every count against
+`aggcounts()` and every denominator against `.n`. For both DDA tables
+we excluded decoys, contaminants, ambiguous assignments and peptides with
+no positive intensity in the selected samples. We counted a positive
+intensity as a detection.
 
 ```{r}
-# fit_baseline() is in evaluation.R; toy_pseudocount holds the three
-# priorCount fits on the toy data (0.01, 0.1, 0.5), from RQ1/tests.R.
-toy_pseudocount
+tab(data.frame(Data=c("pe","CPTAC","Mock OR"),Contrast=c("e minus a","6B minus 6A","Random 4 vs 5"),
+    Samples=c("4 + 4","3 + 3","4 + 5"),Proteins=truth$n_tested,
+    Spike=truth$n_positive,Background=truth$n_tested-truth$n_positive),"Protein sets and contrasts used for all three questions.")
 ```
 
-In the second method we use a Bayesian logistic regression (`bayesglm`): we
-assume prior knowledge before seeing the data — here, that the log odds
-ratio follows a Cauchy distribution — and compute the estimate as a maximum
-a posteriori fit. `bayesglm` uses Cauchy(0, 2.5) by convention; we test both
-the default scale and without that scaling choice.
+All three questions use the same contrasts, protein order and annotations.
+For `pe` we keep the peptide universe from all 20 samples. We use all five
+conditions only for the dispersion audit in Section 3.1. We matched each
+UniProt accession to *E. coli* K-12 (83333) or human (9606). CPTAC identifiers
+end in `_UPS` or `_YEAST`. Spike-ins identify changes in abundance. A protein
+already detected in every sample may show no detection change. We therefore
+report **spike-in recovery** and **background calls** as benchmarks.
 
-The default covariance matrix from `bayesglm.fit` is not the same as for the
-pseudo-count model: because this is a MAP fit, the distribution of the
-estimated parameters depends on the prior, so the covariance matrix is
-$(X^\top W X + P)^{-1}$, where $P$ is the Hessian of the log-prior.
+The mock comparisons use 30 distinct splits sampled without replacement
+from the 126 ways to select four of nine OR samples (seed 725). They reuse
+samples. Their rejection frequencies describe this dataset and cannot be
+treated as 30 independent experiments.
+
+## 1.2 Common testing and evaluation
+
+The baseline (DB) fits a logit model to $(y+0.1,n-y+0.1)$ per sample.
+For each protein we divide residual deviance by residual degrees of freedom
+(a quasi-likelihood dispersion; McCullagh and Nelder 1989) and moderate
+these estimates across proteins with `limma::squeezeVar` (Smyth 2004).
+DB raises posterior dispersions below one to one and gives these cases
+infinite degrees of freedom. Otherwise the reference is a $t$ distribution
+with residual plus prior degrees of freedom. For contrast $L$, the standard
+error is $\{\tilde\phi L^T(X^T W X)^{-1}L\}^{1/2}$.
+
+The two-group binomial implementation uses exact group means and shares the
+moderation and Wald functions in `evaluation.R`. `validate.R` checks the
+implementations against reference software. Our adjusted-score IRLS agrees
+with `brglm2` on the toy example to within
+`r format(max(abs(read1("irls_comparison")$difference)),digits=2)` on the
+coefficient scale, and the exact two-group Firth fit agrees with `brglm2` to
+within `r signif(max(read.csv("results/validation.csv")$est_error),2)` on
+complete, quasi-separated, regular and flat patterns in 3 vs 3 and 5 vs 3
+designs. For non-flat patterns, unit PLR probabilities agree with `logistf`
+to within $10^{-6}$. Against independent GLM fits under standard, reversed
+and sum coding, with and without the Rate covariate and under both floor
+choices, the largest differences in the same contrast were
+`r signif(max(checks$est),2)` in estimate, `r signif(max(checks$se),2)` in
+SE and `r signif(max(checks$p),2)` in $p$-value. This run used limma `r versions["limma"]`, whose
+`squeezeVar` uses the legacy estimator. The course example requests
+`legacy = FALSE` where available. Prior estimates can therefore differ
+between software versions.
+
+We apply Benjamini–Hochberg (BH) at 5% once per method and dataset across
+finite tests. Raw type I error uses tested nulls at 5% and 1%. Power uses
+**all** proteins in each alternative class, including those filtered out.
+For $V$ false calls among $R$ discoveries, the false discovery proportion
+is $V/\max(R,1)$. Mean FDP across independent simulated datasets estimates
+FDR. Its Monte Carlo standard error (MCSE) is the sample SD of replicate
+FDPs divided by the square root of the replicate count. A failed family
+has undefined performance. We report failures separately from exclusions.
+
+## 1.3 Generating detection indicators
+
+We draw individual detections before aggregation,
+
+$$
+\operatorname{logit} P(D_{ikj}=1\mid b_{ik},u_j)
+=\alpha_i+b_{ik}+\beta_i x_j+u_j,\qquad y_{ij}=\sum_k D_{ikj}.
+$$
+
+Each peptide has a fixed effect $b_{ik}\sim N(0,\sigma_b^2)$ across samples.
+Each sample has an effect $u_j\sim N(0,\sigma_u^2)$ shared across proteins.
+Each replicate redraws both. We use 500 proteins with $n_i$ in
+$\{1,2,5,10,30\}$. The RQ1 grid stresses separation with directional effects.
+RQ2 independently varies heterogeneity and sample effects with random effect
+signs. RQ3 pairs methods on the RQ1 data and repeats the comparison with
+balanced directions. We compare methods within each design.
+
+## 1.4 Simulation parameters
+
+Each dataset contains 500 proteins with 1, 2, 5, 10 or 30 peptides per
+protein. The table lists the values used across scenarios. Sections 2.2
+and 3.3 give the specific combinations for RQ1 and RQ2. RQ3 reuses
+settings D and F from RQ1.
+
+| Parameter | RQ1 | RQ2 | RQ3 |
+|:------------------------------|:------------|:------------|:-------------|
+| Null / moderate / on-off proteins | 300/100/100 | 400/50/50 | 300/100/100 |
+| Moderate effect magnitude (log odds) | 1.5 | 1.5 | 1.5 |
+| On/off effect magnitude (log odds) | 7 | 10 | 7 |
+| Samples per group | 3, 5, 10 | 3, 5, 10 | 3, 10 |
+| Peptide SD ($\sigma_b$) | 0, 1, 3 | 0, 1, 3 | 1 |
+| Sample SD ($\sigma_u$) | 0, 0.5 | 0, 0.5 | 0.5 |
+| Datasets per scenario | 20 | 150 | 20 |
+| Effect direction | Positive | Random | Positive or balanced |
+
+Varying peptide counts and group sizes lets us assess how often separation
+occurs and how much power each method gains with more observations.
+In RQ2, varying $\sigma_b$ and $\sigma_u$ separately isolates their
+contributions to dispersion. The 150 replicates reduce Monte Carlo
+uncertainty in estimated error rates. In RQ3, balancing effect directions
+tests whether a systematic shift in detection affects normalisation.
+Differences in the proportion of non-null proteins and the size of on/off
+effects limit direct power comparisons between RQ2 and the other designs.
+
+We chose the RQ1 on/off baseline logits in $[-6,-4]$ so that a protein is
+almost never detected in one group and often detected in the other. In setting
+D, `r fmt(rq1_sep_onoff)` of the on/off proteins are completely or
+quasi-separated, so these proteins test the separation problem directly.
+Each RQ1 dataset holds 300 null proteins, which gives 6,000 null tests per
+setting; because the sample effect is shared within a dataset, we report
+Monte Carlo standard errors across datasets rather than treat these tests as
+independent. RQ2 uses 150 replicates because it compares small differences
+in error rates between dispersion rules.
+
+## 2.1 Estimation at a boundary
+
+Complete separation occurs when all samples in one group have $y=0$ and all
+in the other have $y=n$. We call one boundary group with an interior group
+mean on the other side quasi-separation. We record all-zero and all-full
+proteins separately as flat. With three samples per group and ten peptides,
+the completely separated example gives the following results at unit dispersion.
 
 ```{r}
-# fit_bayes() and fit_bayes_withoutscale() are in RQ1/fit_baselines.R.
-toy_bayes
+toy <- rbind(read1("toy_pseudocount"),read1("toy_bayes"),read1("toy_firth"))
+tab(data.frame(Method=c("PC 0.01","PC 0.1","PC 0.5","Bayes scaled","Bayes unscaled",
+   "Firth Jeffreys","Firth adjusted score","Firth logistf"),logOR=toy$est,SE=toy$se,z=toy$t),"Completely separated toy protein at unit dispersion.",digits=2)
 ```
 
-The third method is Firth's penalised logistic regression. We add a penalty
-$\tfrac{1}{2}\log|I(\beta)|$ to the log-likelihood $l(\beta)$ and maximise
-the sum ($|I(\beta)|$ is the determinant of the Fisher information). This
-keeps the maximum finite even under separation. For the Jeffreys prior the
-data itself is unchanged, only the log-likelihood is penalised, so the usual
-covariance calculation still applies. The `AS_mean` variant differs from
-Jeffreys only in how the maximum is found (via the first derivative of the
-penalised log-likelihood).
+**Pseudo-counts (PC).** Adding 0.01 to both cells gives the largest estimate
+and the smallest Wald statistic of the three PC fits. The standard error
+grows faster than the estimate near the boundary, illustrating the
+Hauck–Donner problem.
 
-We also included `logistf`'s implementation of Firth's method. The methods
-above use Wald z-tests, which can be unreliable near separation (the
-Hauck–Donner effect). `logistf` instead reports a penalised likelihood ratio
-test (PLRT); we compare Wald and PLRT in Section 2.2 (`logistf` does not use
-`squeezeVar()` for this test).
+**Bayesian logistic regression.** We fit `arm::bayesglm` (Gelman et al.
+2008), as in MAST (Finak et al. 2015), with Cauchy prior scales 2.5 for
+slopes and 10 for the intercept, with and without predictor scaling.
+Because the estimate is a posterior mode, its covariance depends on the
+prior. We therefore use $(X^TWX+P)^{-1}$ from the augmented weighted fit,
+where $P$ is the negative Hessian of the log-prior, as an approximation to
+the uncertainty around the mode, not the $(X^TWX)^{-1}$ used for
+pseudo-counts. In the toy example increasing
+the slope scale from 1 to 10 changes the log odds ratio from
+`r read1("scale_out")$logOR[1]` to `r read1("scale_out")$logOR[3]` and the
+Wald statistic from `r read1("scale_out")$Wald_z[1]` to
+`r read1("scale_out")$Wald_z[3]`.
 
-```{r}
-toy_firth
-```
 
-As a bonus we also implemented Firth's method via IRLS, following the SGA
-2020 course notes. It agrees with `brglm2`'s implementation:
 
-```{r}
-# fit_own: our IRLS, fit_reference: brglm2::brglmFit(type = "AS_mean")
-comparison
-```
+**Firth.** Following Firth (1993) and Kosmidis and Firth (2021), we
+maximise $\ell^*=\ell+\tfrac12\log|X^TWX|$.
+For two group logits the determinant is proportional to the product of
+$p_g(1-p_g)$ across groups. This adds half a success and half a failure
+per **group** to the likelihood, giving $\hat p_g=(\sum_{j\in g} y_j+0.5)/(n r_g+1)$
+for $r_g$ replicates. The penalty is of fixed order and does not grow with the
+data, so we use the inverse expected information $(X^TWX)^{-1}$ at the
+penalised estimate as a working covariance, as `brglm2` reports it, and
+calculate deviance from the original counts. One could instead add the
+negative Hessian of the penalty to $X^TWX$, as for `bayesglm`; this would
+change the Wald standard error but not the PLR test below.
+For the logit link, `brglm2`'s `MPL_Jeffreys` and `AS_mean` solve the same
+estimating equations, which is why they give identical fits in the tables
+below. The simulations therefore use a single Firth fit. 
+`logistf` uses its own covariance.
 
-**Effect of the number of peptides.** The same 0/n vs n/n separation pattern,
-for $n \in \{1,2,5,10,30\}$. The Wald z increases with the number of
-peptides for every method; with one peptide the evidence is weak everywhere,
-as expected. For `bayesglm` the z value grows only slowly as $n$ increases —
-its estimate keeps growing, but so does its standard error.
+The penalised LR (PLR; Heinze and Schemper 2002) compares the
+unconstrained maximum to equal group logits using the **same full-model
+penalty**. The quasi-PLR divides twice
+the difference by the bounded moderated dispersion and uses an approximate
+$F_{1,\nu}$ reference, with a $\chi^2_1$ limit. PC quasi-LR compares
+ordinary deviances on pseudo-count data. Unit PLR fixes dispersion at one.
+For every method we use $N-\operatorname{rank}(X)$ for $N$ samples as
+working residual df: the prior and the penalty change the estimates, not
+the number of samples or the rank of the design. This keeps the references
+comparable but ignores the loss of effective df due to shrinkage. The table summarises these choices. Here $\nu$ is the residual
+df plus the prior df from `squeezeVar`; when the posterior dispersion is
+raised to one, $\nu=\infty$.
 
-```{r}
-#| label: tbl-sep-z
-knitr::kable(sep_z, digits = 2, booktabs = TRUE,
-             caption = "Wald z for complete separation (0/n vs n/n, 3 vs 3) by number of peptides n.")
-```
+| Method | Estimate | Covariance for Wald | Residual df | Reference |
+|:------------|:------------|:----------------|:---------|:--------------|
+| PC Wald (0.01, 0.1, 0.5) | ML on $y+c$, $n-y+c$ | $(X^TWX)^{-1}$ at the fit | $N-\operatorname{rank}(X)$ | $t_\nu$; $z$ at the floor |
+| PC 0.1 quasi-LR | as PC 0.1 | not used | $N-\operatorname{rank}(X)$ | $F_{1,\nu}$; $\chi^2_1$ at the floor |
+| Bayes Wald | posterior mode | $(X^TWX+P)^{-1}$, augmented fit | $N-\operatorname{rank}(X)$ | $t_\nu$; $z$ at the floor |
+| Firth Wald | penalised ML | $(X^TWX)^{-1}$ at the estimate | $N-\operatorname{rank}(X)$ | $t_\nu$; $z$ at the floor |
+| Firth quasi-PLR | penalised ML | not used | $N-\operatorname{rank}(X)$ | $F_{1,\nu}$; $\chi^2_1$ at the floor |
+| Firth unit PLR | penalised ML | not used | not used | $\chi^2_1$, dispersion one |
 
-**Parameterisation invariance.** Three groups: A has no detections, B and C
-have all peptides detected. Firth gives the same result whatever the
-reference group. `bayesglm` does not: with reference B it even finds a
-difference between B and C, although they have identical data.
-
-```{r}
-#| label: tbl-inv
-knitr::kable(inv_out, booktabs = TRUE,
-             caption = "Fitted group logits with reference level A or B.")
-```
-
-**Sensitivity to the Cauchy prior scale (Hauck–Donner check).** A wider
-`bayesglm` prior gives a larger estimate but a smaller z value — the standard
-error grows faster than the estimate. The result still depends on a choice
-made by the analyst.
-
-```{r}
-#| label: tbl-scale
-knitr::kable(scale_out, booktabs = TRUE,
-             caption = "bayesglm on the toy example for three prior scales (no dispersion).")
-```
-
-## 2.2. Simulation results
-
-```{r}
-fmt3 <- function(x) formatC(x, format = "f", digits = 3)
-S <- function(set, m, col) fmt3(sim_summary[sim_summary$setting == set & sim_summary$method == m, col])
-method_labels <- c(
-  pc0.01_wald = "Pseudo-count 0.01, Wald", pc0.1_wald = "Pseudo-count 0.1, Wald (msqrob2)",
-  pc0.5_wald = "Pseudo-count 0.5, Wald", pc0.1_qlr = "Pseudo-count 0.1, quasi-LR",
-  bayes_wald = "bayesglm, Wald", bayes_u_wald = "bayesglm (scale = FALSE), Wald",
-  firth_wald = "Firth, Wald", firth_qplr = "Firth, quasi-PLR",
-  firth_plr1 = "Firth, PLR without dispersion (as logistf)")
-lab <- function(m) unname(method_labels[m])
-```
-
-RQ1 and RQ3 share their own simulation design, separate from the
-scenario-based grid of Section 1.4: peptides are simulated with the same
-peptide/sample-effect model, but 500 proteins per dataset (300 null, 100
-moderate with log odds ratio 1.5, 100 on/off with log odds ratio 7, almost
-always/never detected so that most are separated), peptides per protein
-cycling through 1, 2, 5, 10, 30. We do not run the full factorial of sample
-size, peptide heterogeneity and sample effect; instead we start from a main
-setting (D) and change one factor at a time:
+`logistf` also reports profile penalised-likelihood intervals. For the
+separated toy protein below, the profile interval runs from
+`r fmt(ci_toy$Lower[2])` to `r fmt(ci_toy$Upper[2])`, compared with
+`r fmt(ci_toy$Lower[1])` to `r fmt(ci_toy$Upper[1])` for the Wald interval
+from the `logistf` covariance. The profile interval is asymmetric and shifted
+away from zero, as expected when the likelihood is flat on one side.
 
 ```{r}
-knitr::kable(
-  cbind(sim_settings,
-        purpose = c("binomial reference (no extra variation)",
-                    "peptide heterogeneity (underdispersion)",
-                    "strong peptide heterogeneity",
-                    "main setting: peptide + sample effects",
-                    "as D, 5 samples per group",
-                    "as D, 10 samples per group")),
-  col.names = c("Setting", "Samples/group", "$\\sigma_b$", "$\\sigma_u$", "Purpose"),
-  escape = FALSE, booktabs = TRUE)
-```
-
-Each setting is repeated 20 times (6000 null proteins per setting), with new
-proteins, peptide effects and sample effect each time — the sample effect is
-shared by all proteins in a dataset, so type I error must be averaged over
-datasets rather than read off one run.
-
-We added a likelihood ratio test to the shared testing code. For the
-pseudo-count model it compares the deviance of the full and reduced model.
-For Firth it is the penalised likelihood ratio test of Heinze and Schemper
-(2002); our statistic matches `logistf`. The statistic is divided by the
-same moderated dispersion as the Wald test, so the two tests differ only in
-the test statistic. We also show the Firth test without dispersion
-moderation, which is what `logistf` itself reports.
-
-```{r}
-tab_D <- sim_summary[sim_summary$setting == "D",
-                     c("method", "type1_05", "type1_01", "FDP", "pow_mod", "pow_onoff", "at_bound")]
-tab_D$method <- lab(tab_D$method)
-knitr::kable(tab_D, digits = 3, row.names = FALSE, booktabs = TRUE,
-             col.names = c("Method", "Type I (0.05)", "Type I (0.01)", "FDP (BH 5%)",
-                           "Power moderate", "Power on/off", "At bound"),
-             caption = "Setting D (3 vs 3, peptide and sample effects), 20 datasets of 500 proteins.")
+tab(transform(ci_toy,p=format.pval(p,digits=2,eps=1e-10)),
+    "Wald and profile penalised-likelihood 95% intervals from logistf for the separated toy protein.",2)
 ```
 
 ```{r}
-key <- c("pc0.1_wald", "firth_wald", "firth_qplr", "firth_plr1")
-across <- reshape(sim_summary[sim_summary$method %in% key, c("setting", "method", "type1_05", "pow_onoff")],
-                  idvar = "method", timevar = "setting", direction = "wide")
-across$method <- lab(across$method)
-knitr::kable(across, digits = 3, row.names = FALSE, booktabs = TRUE,
-             caption = "Type I error at 0.05 and on/off power across settings A to F.")
+z <- read.csv(file.path(rq1_dir,"sep_z.csv"),check.names=FALSE)
+z$method <- c("PC 0.01","PC 0.1","PC 0.5","Bayes scaled","Bayes unscaled",
+              "Firth Jeffreys","Firth adjusted score","Firth logistf")
+tab(z,"Wald statistics for complete separation with three samples per group.",2)
+```
+
+For the coding check, A has no detections and both B and C have complete
+detection. Reversing the reference level keeps the Firth contrast C minus B
+at zero. The Bayesian fit can assign different estimates to identical groups
+because the prior acts on the coded coefficients. A nonzero estimate alone
+does not establish a significant difference.
+
+```{r}
+inv <- read1("inv_out")
+names(inv) <- c("Method","Reference","A","B","C","C minus B")
+tab(inv,"Estimated group logits and contrast under two reference levels.",2)
+```
+
+## 2.2 Simulation
+
+Each setting contains 20 independent datasets of 300 null, 100 moderate
+($\beta=1.5$) and 100 on/off ($\beta=7$) proteins. Baseline logits are
+uniform on $[-3,3]$ for null and moderate effects and $[-6,-4]$ for
+on/off effects. We cycle peptide counts within each class. A–C isolate
+heterogeneity, B versus D adds sample effects, and D–F vary replication.
+
+```{r}
+grid1 <- read1("sim_settings")
+names(grid1) <- c("Setting","Samples per group","Peptide SD","Sample SD")
+tab(grid1,"Simulation settings for RQ1. RQ3 reuses D and F.")
+```
+
+\newpage
+
+```{r}
+tab(q1 |> filter(setting=="D") |> transmute(Method=lab(method),I05=type1_05,
+ I01=type1_01,FDR=FDP,MCSE=mcseFDR,Moderate=pow_mod,Switch=pow_onoff,Bound=at_bound),
+ "Setting D. I05 and I01 are raw null rejection rates. MCSE refers to FDR. Switch denotes on/off power. Unit PLR has no bound.")
 ```
 
 ```{r}
-by_n <- type1_D$by_n
+#| label: fig-rq1
+#| fig-cap: "Type I error and on/off power by setting. The dashed line marks 5% type I error."
+q1 |> filter(method %in% c("pc0.1_wald","firth_wald","firth_qplr","firth_plr1")) |>
+ transmute(setting,Method=lab(method),`Type I error`=type1_05,`On/off power`=pow_onoff) |>
+ pivot_longer(3:4,names_to="Metric") |>
+ ggplot(aes(setting,value,colour=Method,group=Method))+
+ geom_hline(data=data.frame(Metric="Type I error",target=.05),aes(yintercept=target),linetype=2)+
+ geom_line()+geom_point()+facet_wrap(~Metric,scales="free_y")+
+ labs(x="Setting",y=NULL,colour=NULL)+theme(legend.text=element_text(size=7))
+```
+
+In D, changing only the Firth test from Wald to quasi-PLR raises on/off
+power from `r s1("firth_wald","pow_onoff")` to `r s1("firth_qplr","pow_onoff")`.
+DB reaches `r s1("pc0.1_wald","pow_onoff")` and PC quasi-LR reaches
+`r s1("pc0.1_qlr","pow_onoff")`. The gain from changing the statistic
+therefore also occurs with pseudo-counts. Unit PLR has raw type I error
+`r s1("firth_plr1","type1_05","E")` in E. A low average FDP among many
+strong signals can coexist with excessive raw null rejection.
+
+```{r}
+by_n <- read1("type1_by_n")
 by_n$method <- lab(by_n$method)
-knitr::kable(by_n, digits = 3, row.names = FALSE, booktabs = TRUE,
-             col.names = c("Method", paste("n =", c(1, 2, 5, 10, 30))),
-             caption = "Type I error at 0.05 by number of peptides, setting D.")
+names(by_n) <- c("Method",paste("n =",c(1,2,5,10,30)))
+tab(by_n,"Raw type I error at 5% in D by peptide count.")
 ```
-
-With the Wald test, the result depends on the pseudo-count. In setting D the
-power for on/off proteins is `r S("D", "pc0.01_wald", "pow_onoff")`,
-`r S("D", "pc0.1_wald", "pow_onoff")` and `r S("D", "pc0.5_wald", "pow_onoff")`
-for pseudo-counts 0.01, 0.1 and 0.5. A smaller pseudo-count gives a larger
-estimate, but the standard error grows even more.
-
-The likelihood ratio tests find more on/off proteins. The Firth quasi-PLR
-test has a power of `r S("D", "firth_qplr", "pow_onoff")`. The Firth Wald
-test has `r S("D", "firth_wald", "pow_onoff")` and the msqrob2 default has
-`r S("D", "pc0.1_wald", "pow_onoff")`. The type I error of the Firth
-quasi-PLR test stays below 0.05 (`r S("D", "firth_qplr", "type1_05")`). The
-pseudo-count likelihood ratio test has similar power
-(`r S("D", "pc0.1_qlr", "pow_onoff")`) and a slightly higher type I error
-(`r S("D", "pc0.1_qlr", "type1_05")`).
-
-With 3 samples per group, all tests with the moderated dispersion are
-conservative. This comes mainly from proteins with one or two peptides —
-these have few possible outcomes, and the Wald tests never find them. For
-proteins with 30 peptides the type I error is close to 0.05.
-
-The Firth test without dispersion has the highest power, but it is not
-safe: when there are sample effects, its type I error is too high
-(`r S("E", "firth_plr1", "type1_05")` in setting E, and
-`r fmt3(type1_D$by_n[type1_D$by_n$method == "firth_plr1", "p.30"])` for
-proteins with 30 peptides in setting D). On the real mock data this gives
-many false positives (Section 2.3).
-
-No fit failed. In setting D,
-`r fmt3(sim_summary$sep[sim_summary$setting == "D"][1])` of the proteins are
-separated in at least one group. Most pseudo-count fits are at the
-dispersion bound (`r S("D", "pc0.1_wald", "at_bound")`), but Firth fits are
-not (`r S("D", "firth_wald", "at_bound")`). The reason is that Firth does
-not fit separated proteins exactly — their deviance is not zero, which
-raises the prior dispersion of all proteins. This is a point we return to
-for RQ2 (Section 3.1).
-
-The false discovery proportion is below 5% for all methods in all settings.
-
-In setting A the true log odds ratio of the moderate proteins is 1.5. Firth
-and bayesglm estimate it too low, with a bias of
-`r fmt3(est_A["firth_wald", "bias"])` and `r fmt3(est_A["bayes_wald", "bias"])`.
-The pseudo-count estimate depends on the pseudo-count: with 0.01 the bias is
-`r fmt3(est_A["pc0.01_wald", "bias"])` and the standard deviation is
-`r fmt3(est_A["pc0.01_wald", "sd"])`, because separated proteins get very
-large estimates; with 0.5 the bias is `r fmt3(est_A["pc0.5_wald", "bias"])`.
-
-**Conclusion for RQ1.** Firth always gives a finite estimate, and it does
-not depend on the reference group. We recommend Firth with a penalised
-likelihood ratio test that uses the moderated dispersion: in our
-simulations this test keeps the type I error below 5%, and among these
-tests it also finds the most on/off proteins. The Wald test that msqrob2
-uses now loses power under separation, and its result depends on the
-pseudo-count. These results hold for two groups with 3 to 10 samples per
-group.
-
-## 2.3. Real data evaluation
-
-The pe data from msqrob2 has 100 proteins. `r sum(pe_is_ecoli)` of them are
-E. coli spike-in proteins, recognised by their gene names, which start with
-a lower-case letter. We compare the lowest and the highest spike-in
-condition (a and e, 4 samples each).
 
 ```{r}
-rq1_methods_keep <- !names(method_labels) %in% c("pc0.01_wald", "pc0.5_wald", "bayes_u_wald")
-rq1_real_cols <- c("method", "n_tested", "raw05_pos", "raw05_neg", "BH05_pos", "BH05_neg")
-rq1_real_colnames <- c("Method", "Tested", "p<0.05 spike-in", "p<0.05 background",
-                        "BH 5% spike-in", "BH 5% background")
-
-pe_rq1 <- real_rq1$pe[real_rq1$pe$method %in% names(method_labels)[rq1_methods_keep], rq1_real_cols]
-pe_rq1$method <- lab(pe_rq1$method)
-knitr::kable(pe_rq1, row.names = FALSE, booktabs = TRUE,
-             col.names = rq1_real_colnames, caption = "pe, condition a vs e (RQ1 methods).")
+#| label: fig-null-rq1
+#| fig-cap: "Null p-values in D for five RQ1 methods. The dashed line shows uniform bin mass."
+#| fig-height: 2.2
+nullp1 <- read1("null_p_D")
+nullp1 |> mutate(Method=factor(lab(method),levels=lab(unique(method)))) |>
+  ggplot(aes(upper-.025,mass))+geom_col(width=.045,fill="#285d94")+
+  geom_hline(yintercept=.05,linetype=2)+facet_wrap(~Method,nrow=1)+
+  scale_x_continuous(breaks=c(0,.5,1))+labs(x="Null p-value",y="Proportion")
 ```
 
-The CPTAC data compares conditions 6A and 6B, with 3 samples each. It has
-`r sum(cptac_is_ups)` UPS1 spike-in proteins and `r sum(!cptac_is_ups)`
-yeast proteins.
+In D, `r fmt(nullp1$share_one[1])` of null $p$-values equal one for every
+method, because flat proteins and proteins with equal group counts give a
+zero contrast. Small $p$-values are rarer for the Wald tests than for
+the LR-type tests, which is consistent with the conservative Wald results
+in the type I error tables. No method failed to fit in any setting. In D, `r s1("pc0.1_wald","sep")` of proteins show complete or quasi-separation.
+Small $n$ gives discrete counts and conservative Wald tests. The 30-peptide
+stratum exposes the largest raw error for unit PLR. For Firth quasi-PLR,
+the raw 5% rejection rates for sparse, intermediate and dense proteins
+were 0.016, 0.027 and 0.015. We used observed detection fractions up to
+0.2, above 0.2 through 0.8 and above 0.8, so these are descriptive strata. The different bound-hit
+rates reflect how each estimator changes residual deviance. These rates
+alone cannot identify a causal effect on the empirical Bayes prior.
+
+\newpage
 
 ```{r}
-cptac_rq1 <- real_rq1$cptac[real_rq1$cptac$method %in% names(method_labels)[rq1_methods_keep], rq1_real_cols]
-cptac_rq1$method <- lab(cptac_rq1$method)
-knitr::kable(cptac_rq1, row.names = FALSE, booktabs = TRUE,
-             col.names = rq1_real_colnames, caption = "CPTAC, 6A vs 6B (RQ1 methods).")
+est <- read1("est_A")
+tab(est |> transmute(Method=lab(method),Bias=bias,`Median error`=median_err,SD=sd),
+ "Moderate effects in A. The true protein log odds ratio is 1.5.")
 ```
 
-In pe, all methods find only E. coli proteins at 5% FDR. The likelihood
-ratio tests find the most: Firth quasi-PLR finds
-`r real_rq1$pe["firth_qplr", "BH05_pos"]` of the `r sum(pe_is_ecoli)` E. coli
-proteins, while the msqrob2 baseline finds
-`r real_rq1$pe["pc0.1_wald", "BH05_pos"]`.
+In setting A the peptide and sample variances are zero, so the simulated slope
+is also the protein log odds ratio. Small pseudo-counts increase the spread
+of estimates. Firth and the Bayesian fits shrink estimates toward zero.
 
-In CPTAC, all count-based methods find few UPS1 proteins. The spike-in
-changes the amount of protein, but not always its detection — a protein
-detected in all samples of both conditions has the same count in both, so
-these methods find fewer proteins than methods that use intensities. The
-binomial methods find no yeast proteins at 5% FDR (RQ3's edgeR transfer
-does find some on this same comparison; see Section 4.3).
-
-We use the 9 samples of condition OR in the cancer data. We split them at
-random into two groups of 5 and 4 samples, and repeat this
-`r length(mock_designs)` times. All `r nrow(mock_cnt$Y)` proteins are
-tested; since both groups come from the same condition, every finding here
-is a false positive.
+## 2.3 Spike-ins and mock splits
 
 ```{r}
-mock_rq1_tab <- mock_rq1[mock_rq1$method %in% names(method_labels)[rq1_methods_keep], ]
-mock_rq1_tab$method <- lab(mock_rq1_tab$method)
-knitr::kable(mock_rq1_tab[, c("method", "fp_rate_neg", "raw05_neg", "BH05_neg")], digits = 3,
-             row.names = FALSE, booktabs = TRUE,
-             col.names = c("Method", "Fraction p < 0.05", "Proteins p < 0.05", "BH 5% discoveries"),
-             caption = "Mock comparisons, RQ1 methods: averages over the random splits.")
+join_real <- function(p,c,m) {
+  j <- match(p$method,c$method)
+  k <- match(p$method,m$method)
+  data.frame(Method=p$method,E.coli=p$BH05_pos,Human=p$BH05_neg,
+     UPS=c$BH05_pos[j],Yeast=c$BH05_neg[j],Raw=m$fp_rate_neg[k],
+     Calls=m$BH05_neg[k],Any=m$anyBH[k])
+}
+a <- join_real(read1("real_rq1_pe"),read1("real_rq1_cptac"),read1("mock_rq1"))
+a$Method <- lab(a$Method)
+tab(a,"BH calls by species. Mock columns give the raw 5% rejection rate, mean BH calls and fraction of splits with any BH call.")
 ```
 
-The tests with the moderated dispersion stay at or below the 5% level. The
-fraction of p-values below 0.05 is
-`r fmt3(mock_rq1$fp_rate_neg[mock_rq1$method == "pc0.1_wald"])` for the
-msqrob2 baseline and `r fmt3(mock_rq1$fp_rate_neg[mock_rq1$method == "firth_qplr"])`
-for Firth quasi-PLR; at 5% FDR they make less than one false discovery per
-split.
+Firth quasi-PLR recovers more spike-ins than DB in both datasets.
+Unit PLR produces many more mock discoveries. Because every mock rejection
+is false, a split's FDP equals one whenever it has any discovery. The
+fraction of such splits and the mean number of calls answer different
+questions. We carry the bounded Firth quasi-PLR forward as the RQ1 candidate.
 
-The Firth test without dispersion, as in `logistf`, gives many false
-positives: `r fmt3(mock_rq1$fp_rate_neg[mock_rq1$method == "firth_plr1"])` of
-the p-values are below 0.05, with
-`r round(mock_rq1$BH05_neg[mock_rq1$method == "firth_plr1"], 1)` false
-discoveries per split on average. Real detection counts vary more than a
-binomial model expects, so the test must use the moderated dispersion.
+The PC quasi-LR test is also competitive. It calls nine UPS proteins
+compared with seven for Firth, and both recover 15 *E. coli* proteins.
+However, it gives at least one BH call in 11 of the 30 mock comparisons,
+compared with three for Firth. Our choice gives more weight to avoiding
+false calls in these comparisons than to recovering two additional
+spike-ins.
 
-The pseudo-count likelihood ratio test
-(`r fmt3(mock_rq1$fp_rate_neg[mock_rq1$method == "pc0.1_qlr"])`) is slightly
-above 5% (RQ3's edgeR transfer behaves similarly without normalisation; see
-Section 4.3).
+\newpage
 
 # 3. RQ2 — Dispersion
 
-## 3.1. Dispersion diagnostics
+## 3.1 Why variance can move in either direction
 
-Peptide detection counts behave like a sum of $n$ identical Bernoulli trials only
-if every peptide of a protein is detected with the same probability. When
-peptide detectability differs within a protein (heterogeneity, parameter $b$
-below), the true variance $\sum_k p_k(1-p_k)$ is smaller than the binomial
-variance $n\bar p(1-\bar p)$: peptides that are always or never detected across
-all samples add trials without adding variance, pulling the dispersion below 1.
-Conversely, a nuisance effect shared by every protein in a sample (loading,
-instrument performance; parameter $u$ below) adds a source of variance the
-binomial model does not have, pushing the dispersion above 1. @fig-mechanism
-isolates both mechanisms in a small controlled simulation.
+Let $p_k$ be the marginal detection probability of peptide $k$ for a fixed
+protein and group. With $\bar p$ their average, the identity
 
-```{r fig-mechanism}
+$$
+\operatorname{Var}(Y)=n\bar p(1-\bar p)
+-\sum_k(p_k-\bar p)^2+2\sum_{k<l}\operatorname{Cov}(D_k,D_l)
+$$
+
+separates two forces. Unequal detectability reduces variance. A shared
+sample effect induces positive covariance between peptides. Either can
+dominate. At $n=1$ both extra terms vanish. This statement concerns the
+population variance, whereas residual deviance also depends on the fitted
+mean, small sample size and pseudo-count.
+
+```{r}
 #| label: fig-mechanism
-#| fig-cap: "Ratio of the empirical variance of peptide counts to the binomial variance $n\\bar p(1-\\bar p)$, as a function of the number of peptides $n$, under four combinations of peptide heterogeneity ($b$) and a shared sample effect ($u$). The dashed line is the binomial reference (ratio = 1)."
-#| fig-width: 6.5
+#| fig-cap: "Empirical variance divided by the binomial variance. Each point averages 200 peptide sets with 2,000 samples each. The baseline logit is zero."
 #| fig-height: 2.2
-mech_lab <- mechanism |>
-  mutate(condition = case_when(
-    b == 0 & u == 0 ~ "Neither",
-    b > 0  & u == 0 ~ "Peptide heterogeneity only",
-    b == 0 & u > 0  ~ "Sample effect only",
-    TRUE            ~ "Both"
-  )) |>
-  mutate(condition = factor(condition, levels = c(
-    "Neither", "Peptide heterogeneity only", "Sample effect only", "Both"
-  )))
-
-ggplot(mech_lab, aes(n, ratio)) +
-  geom_hline(yintercept = 1, linetype = "dashed", colour = "#c2c2c2") +
-  geom_line(colour = "#257de0", linewidth = 0.6) +
-  geom_point(colour = "#257de0", size = 1.8) +
-  scale_x_continuous(trans = "log10", breaks = c(1, 2, 5, 10, 30)) +
-  facet_wrap(~condition, nrow = 1) +
-  labs(x = "Peptides per protein (n)", y = "Variance ratio")
+mechanism |> mutate(Condition=case_when(b==0 & u==0~"Neither",u==0~"Peptide SD 3",
+  b==0~"Sample SD 0.5",TRUE~"Both")) |>
+  ggplot(aes(n,ratio)) + geom_hline(yintercept=1,linetype=2,colour="grey50")+
+  geom_line(colour="#285d94")+geom_point(colour="#285d94")+
+  scale_x_log10(breaks=c(1,2,5,10,30))+facet_wrap(~Condition,nrow=1)+
+  labs(x="Peptides per protein",y="Variance ratio")
 ```
 
-The same pattern is visible in the real `pe` spike-in dataset. Of its
-`r nrow(pe_diag)` proteins, `r round(mean(pe_diag$phi < 1) * 100)`% have a raw
-deviance-based dispersion below 1, and `r round(mean(pe_diag$hit) * 100)`% are
-moderated down to the bound at 1 (@fig-pe-dispersion). Proteins with a larger
-fraction of peptides detected in every sample tend to have lower dispersion
-(correlation `r round(cor(pe_diag$always, log(pe_diag$phi + 1e-8)), 2)`,
-@fig-pe-always), consistent with the peptide-heterogeneity mechanism rather
-than with measurement noise.
+At 30 peptides, the ratio is `r fmt(mechanism$ratio[mechanism$n==30 & mechanism$b==0 & mechanism$u>0])`
+with the sample effect alone and `r fmt(mechanism$ratio[mechanism$n==30 & mechanism$b>0 & mechanism$u>0])`
+with both effects. The combined setting still shows underdispersion here.
 
-```{r fig-pe-dispersion}
-#| label: fig-pe-dispersion
-#| fig-cap: "Distribution of the raw deviance-based dispersion across the pe proteins. The dashed line marks the binomial reference (dispersion = 1)."
-#| fig-width: 4.5
+For the five-condition `pe` fit, `r sum(pe_diag$phi<1)` of 100 raw
+dispersions fall below one. Moderation followed by the floor raises
+`r sum(pe_diag$hit)` to one. The correlation between the always-detected
+peptide fraction and $\log(\hat\phi+10^{-8})$ is
+`r round(cor(pe_diag$always,log(pe_diag$phi+1e-8)),2)`.
+Excluding near-zero deviances ($\hat\phi\le10^{-10}$) changes it to
+`r with(subset(pe_diag,phi>1e-10),round(cor(always,log(phi)),2))`.
+This association is consistent with heterogeneity. It does not isolate a cause.
+
+```{r}
+#| label: fig-pe
+#| fig-cap: "Raw dispersion against peptide count and the fraction detected in every sample. The dashed line marks one. Near-zero values remain visible."
 #| fig-height: 2.4
-ggplot(pe_diag, aes(phi)) +
-  geom_histogram(bins = 25, fill = "#257de0", colour = "white", linewidth = 0.2) +
-  geom_vline(xintercept = 1, linetype = "dashed", colour = "#191919") +
-  scale_x_log10() +
-  labs(x = "Raw dispersion (deviance / df, log scale)", y = "Number of proteins")
+pe_diag |> transmute(`Peptides per protein`=n,`Fraction always detected`=always,phi) |>
+  pivot_longer(1:2,names_to="Predictor") |>
+  ggplot(aes(value,phi))+geom_hline(yintercept=1,linetype=2)+
+  geom_point(alpha=.65,colour="#285d94")+facet_wrap(~Predictor,scales="free_x")+
+  labs(x=NULL,y="Deviance / residual df")
 ```
 
-```{r fig-pe-always}
-#| label: fig-pe-always
-#| fig-cap: "Raw dispersion against the fraction of a protein's peptides detected in every sample."
-#| fig-width: 4.5
-#| fig-height: 2.4
-ggplot(pe_diag, aes(always, phi)) +
-  geom_point(colour = "#257de0", alpha = 0.6, size = 1.6) +
-  geom_smooth(method = "lm", se = FALSE, colour = "#191919", linewidth = 0.5) +
-  scale_y_log10() +
-  labs(x = "Fraction of peptides always detected", y = "Raw dispersion (log scale)")
+## 3.2 Variance models and checks
+
+All eight procedures start from PC 0.1. **DB** and **PB** divide deviance
+or Pearson's sum of squared standardised residuals by residual df and
+apply the floor after moderation. **DU** and **PU** use the corresponding
+unbounded posterior dispersions. **Clean** uses DU but learns the prior
+only from regular fits with raw dispersion above $10^{-10}$. It applies
+that prior to every protein, including those excluded from training.
+A tiny deviance at a boundary can reflect nearly perfect prediction with
+little information about variability.
+
+**Rate** adds the standardised fraction of detected peptides per sample
+to DB. The covariate is estimated from the outcomes and can absorb biological
+signal. **Matched** reruns DB on proteins with at least one peptide whose
+detection varies across samples. **Eff** uses the same subset but removes
+always-detected peptides from both $y$ and $n$, and never-detected peptides
+from $n$. Comparing Matched to DB isolates the subset change. Comparing
+Eff to Matched isolates the count change. Neither comparison guarantees
+that selection preserves null calibration.
+
+We checked the two-group implementation against independent GLM fits for
+standard, reversed and sum coding, with and without the Rate covariate,
+under both floor choices. The largest absolute differences in the same
+contrast were `r signif(max(checks$est),2)` in estimate,
+`r signif(max(checks$se),2)` in SE and `r signif(max(checks$p),2)` in
+$p$-value. The comparison holds adjustment fixed within each check.
+
+## 3.3 Simulation design and calibration
+
+Each scenario has 150 independent replicates of 400 null, 50 moderate
+($|\beta|=1.5$) and 50 switch-like ($|\beta|=10$) proteins. Effect signs
+are random. For switches $\alpha=-\beta/2$ centres the group logits
+around zero. Other intercepts are uniform on $[-3,3]$. Each peptide count
+appears 100 times per dataset. Base, Pep, Run and Both isolate the two
+variance mechanisms. Mid3, Mid5 and Mid10 vary replication at intermediate
+heterogeneity.
+
+```{r}
+design <- design[match(c("Base","Pep","Run","Both","Mid3","Mid5","Mid10"),design$scenario),]
+names(design) <- c("Scenario","Samples per group","Peptide SD","Sample SD")
+tab(design,"RQ2 scenarios and standard deviations of the two random effects.")
 ```
 
-## 3.2. Methods
-
-Every alternative below changes one part of the baseline deviance-based,
-bounded quasi-binomial fit (Section 1.2), while reusing the same contrast and
-testing code (`test_all()`, built on `test_contrast()` from `evaluation.R`), so
-that differences between rows are attributable to the variance model alone.
-
-| Code | Dispersion estimator | Bound at 1 | What changes |
-|---|---|---|---|
-| `DB` | Deviance | Yes | Current `msqrobGlm()` default |
-| `DU` | Deviance | No | Isolates the effect of the bound |
-| `PB` | Pearson | Yes | Pearson dispersion instead of deviance |
-| `PU` | Pearson | No | Pearson dispersion, no bound |
-| `Clean` | Deviance | No | Empirical Bayes prior is estimated excluding (quasi-)separated fits |
-| `Rate` | Deviance | Yes | Adds a sample-level detection-rate covariate (proportion of peptides detected in that sample) to the fit |
-| `Matched` | Deviance | Yes | Protein subset restricted to proteins with at least one peptide whose detection varies across samples; counts otherwise unchanged |
-| `Eff` | Deviance | Yes | Same protein subset as `Matched`, but always/never-detected peptides are also removed from the numerator and denominator ("effective number of trials") |
-
-A stretch-goal peptide-level model is also implemented as a ninth variant
-(`RQ2/peptide.R`): a penalised logistic regression per protein, with an
-independent Gaussian penalty on each peptide-specific intercept and on a
-centred treatment slope shared across peptides. It is evaluated separately
-in Section 3.3, since it is fit per protein rather than through the shared
-`test_all()` harness.
-
-@tbl-invariance confirms that the shared harness itself introduces no
-parameterisation dependence: changing the reference level, switching to sum
-coding, or adding the sample-level covariate changes the estimate, standard
-error and p-value only at floating-point tolerance, once the harness is given
-the corresponding design matrix.
-
-```{r tbl-invariance}
-#| label: tbl-invariance
-#| tbl-cap: "Maximum absolute difference between the common test harness and an independent per-protein glm.fit, across three contrast codings, with and without a sample-level covariate, and with and without the bound at 1."
-checks_rq2 |>
-  transmute(`Covariate adjustment` = adjust, Coding = coding, `Bound at 1` = bound,
-            `Max abs diff., estimate` = signif(est, 2),
-            `Max abs diff., SE` = signif(se, 2),
-            `Max abs diff., p` = signif(p, 2)) |>
-  kable()
+```{r}
+#| label: fig-null
+#| fig-cap: "Null p-values in Both. The dashed line shows uniform bin mass. Discrete and flat counts can concentrate p-values at one."
+#| fig-height: 2.55
+null_hist |> filter(scenario=="Both") |>
+  pivot_longer(all_of(method_levels),names_to="method",values_to="count") |>
+  group_by(method) |> mutate(mass=count/sum(count),method=factor(method,levels=method_levels)) |>
+  ggplot(aes(upper-.025,mass))+geom_col(width=.045,fill="#285d94")+
+  geom_hline(yintercept=.05,linetype=2)+facet_wrap(~method,nrow=2)+labs(x="Null p-value",y="Proportion")
 ```
 
-## 3.3. Simulation results
-
-All eight variants are evaluated on the `r nrow(design)`-scenario simulation
-grid (Table: `design.csv`), with `r simulation$runs[1]` independent replicates
-per scenario. The `Both` scenario (peptide heterogeneity and a sample effect
-both present) is the realistic worst case and is used as the headline scenario
-below; the full results for every scenario are in `results/RQ2/simulation.csv` and
-`results/RQ2/strata.csv`.
-
-```{r fig-null-pvalues}
-#| label: fig-null-pvalues
-#| fig-cap: "Distribution of p-values under the null hypothesis in the Both scenario, one panel per method. The dashed line is the expected height under a uniform distribution."
-#| fig-width: 6.5
-#| fig-height: 3
-null_both <- null_hist |>
-  filter(scenario == "Both") |>
-  pivot_longer(cols = all_of(method_levels), names_to = "method", values_to = "count") |>
-  mutate(method = factor(method, levels = method_levels)) |>
-  group_by(method) |>
-  mutate(proportion = count / sum(count), mid = upper - 0.025) |>
-  ungroup()
-
-ggplot(null_both, aes(mid, proportion)) +
-  geom_hline(yintercept = 0.05, linetype = "dashed", colour = "#c2c2c2") +
-  geom_col(fill = "#257de0", width = 0.045) +
-  facet_wrap(~method, nrow = 2) +
-  labs(x = "p-value", y = "Proportion of null tests")
-```
-
-```{r fig-strata}
+```{r}
 #| label: fig-strata
-#| fig-cap: "Type I error at $\\alpha=0.05$ in the Both scenario, stratified by the number of peptides and by whether a protein's baseline detection rate is in the tails ($|\\alpha|>2$) or the middle of its range. The dashed line is the nominal 5% level."
-#| fig-width: 6.5
-#| fig-height: 3
-strata_both <- strata |>
-  filter(scenario == "Both") |>
-  separate(stratum, into = c("n_pep", "position"), sep = "_") |>
-  mutate(n_pep = factor(as.integer(n_pep), levels = c(1, 2, 5, 10, 30)),
-         position = factor(position, levels = c("middle", "tail")),
-         method = factor(method, levels = method_levels))
-
-ggplot(strata_both, aes(n_pep, type5, colour = position, group = position)) +
-  geom_hline(yintercept = 0.05, linetype = "dashed", colour = "#c2c2c2") +
-  geom_line(linewidth = 0.5) +
-  geom_point(size = 1.6) +
-  scale_colour_manual(values = c(middle = "#257de0", tail = "#f47230")) +
-  facet_wrap(~method, nrow = 2) +
-  labs(x = "Peptides per protein", y = "Type I error (alpha = 0.05)", colour = "Detection rate")
+#| fig-cap: "Raw type I error at 5% in Both, pooled within each stratum. Tails combine low and high baseline logits with absolute value above two."
+#| fig-height: 2.9
+strata |> filter(scenario=="Both") |> separate(stratum,c("n","position"),sep="_") |>
+  mutate(n=factor(n,levels=c(1,2,5,10,30))) |>
+  ggplot(aes(n,type5,colour=position,group=position))+
+  geom_hline(yintercept=.05,linetype=2)+geom_line()+geom_point(size=1.4)+
+  scale_colour_manual(values=c(middle="#285d94",tail="#c35a1d"))+
+  facet_wrap(~method,nrow=2)+labs(x="Peptides per protein",y="Null rejection rate",colour="Baseline logit")
 ```
 
-```{r fig-power-moderate}
-#| label: fig-power-moderate
-#| fig-cap: "Power to detect a moderate effect ($\\beta=1.5$) at 5% BH-FDR, across simulation scenarios."
-#| fig-width: 6.5
-#| fig-height: 4
-ggplot(simulation, aes(method, modAll, fill = method)) +
-  geom_col() +
-  scale_fill_manual(values = method_colors, guide = "none") +
-  facet_wrap(~scenario) +
-  labs(x = NULL, y = "Power (moderate effect)") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
-```
+In Both, Clean has overall raw type I error `r s2("Both","Clean","type5")`.
+At $n=30$ the rate rises to
+`r fmt(with(subset(strata,scenario=="Both" & method=="Clean" & grepl("^30_",stratum)),weighted.mean(type5,n0)))`.
+The middle and tail bins show similar increases. Pooling both tails cannot
+identify a problem specific to highly detected proteins.
 
-```{r fig-power-onoff}
-#| label: fig-power-onoff
-#| fig-cap: "Power to detect an on/off effect ($\\beta=6$, causing separation) at 5% BH-FDR, across simulation scenarios."
-#| fig-width: 6.5
-#| fig-height: 4
-ggplot(simulation, aes(method, swAll, fill = method)) +
-  geom_col() +
-  scale_fill_manual(values = method_colors, guide = "none") +
-  facet_wrap(~scenario) +
-  labs(x = NULL, y = "Power (on/off effect)") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
-```
-
-```{r fig-fdr}
+```{r}
 #| label: fig-fdr
-#| fig-cap: "Achieved false discovery proportion after BH correction at the 5% nominal level, across simulation scenarios. The dashed line is the nominal level."
-#| fig-width: 6.5
-#| fig-height: 4
-ggplot(simulation, aes(method, fdp, fill = method)) +
-  geom_hline(yintercept = 0.05, linetype = "dashed", colour = "#191919") +
-  geom_col() +
-  scale_fill_manual(values = method_colors, guide = "none") +
-  facet_wrap(~scenario) +
-  labs(x = NULL, y = "Achieved FDR (nominal 5%)") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+#| fig-cap: "Mean FDP after BH at 5%, with bars spanning two Monte Carlo standard errors on either side of the estimate. The dashed line marks the target."
+#| fig-height: 3.25
+simulation |> mutate(scenario=factor(scenario,levels=design$Scenario)) |>
+ ggplot(aes(method,fdp,colour=method))+geom_hline(yintercept=.05,linetype=2)+
+ geom_pointrange(aes(ymin=pmax(0,fdp-2*fdp_MCSE),ymax=fdp+2*fdp_MCSE))+
+ scale_colour_manual(values=method_colors,guide="none")+facet_wrap(~scenario,nrow=2)+
+ labs(x=NULL,y="Estimated FDR")+theme(axis.text.x=element_text(angle=50,hjust=1))
 ```
 
-```{r fig-bias}
-#| label: fig-bias
-#| fig-cap: "Bias and spread ($\\pm 1$ SD) of the estimated log odds ratio for the moderate effect, by method and scenario. The dashed line marks no bias."
-#| fig-width: 6.5
-#| fig-height: 4
-ggplot(simulation, aes(method, biasM, colour = method)) +
-  geom_hline(yintercept = 0, linetype = "dashed", colour = "#c2c2c2") +
-  geom_pointrange(aes(ymin = biasM - sdM, ymax = biasM + sdM)) +
-  scale_colour_manual(values = method_colors, guide = "none") +
-  facet_wrap(~scenario) +
-  labs(x = NULL, y = "Bias in log odds ratio (moderate effect)") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
-```
+**Mid3 is the exception for DU and PU.** Their estimated FDRs are
+`r s2("Mid3","DU","fdp")` and `r s2("Mid3","PU","fdp")`, with MCSEs
+`r s2("Mid3","DU","fdp_MCSE")` and `r s2("Mid3","PU","fdp_MCSE")`.
+Neither exceeds 5% in the other six scenarios. Their raw rejection rates
+at 5% in Mid3 look conservative, but at 1% both exceed the nominal level.
+BH is sensitive to this lower tail.
 
-```{r fig-bias-onoff}
-#| label: fig-bias-onoff
-#| fig-cap: "Bias and spread ($\\pm 1$ SD) of the estimated log odds ratio for the on/off effect (finite estimates only), by method and scenario."
-#| fig-width: 6.5
-#| fig-height: 4
-ggplot(simulation, aes(method, biasS, colour = method)) +
-  geom_hline(yintercept = 0, linetype = "dashed", colour = "#c2c2c2") +
-  geom_pointrange(aes(ymin = biasS - sdS, ymax = biasS + sdS)) +
-  scale_colour_manual(values = method_colors, guide = "none") +
-  facet_wrap(~scenario) +
-  labs(x = NULL, y = "Bias in log odds ratio (on/off effect)") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
-```
-
-```{r fig-diagnostics}
-#| label: fig-diagnostics
-#| fig-cap: "Diagnostic fractions averaged across all seven simulation scenarios. The first three panels are fractions of tested proteins; the last panel (failed fits) is the mean count per run of 500 simulated proteins, since a fit can fail without being flagged as separated."
-#| fig-width: 6.5
-#| fig-height: 2.6
-diag_long <- simulation |>
-  group_by(method) |>
-  summarise(hit = mean(hit), sep = mean(sep), drop = mean(drop), fail = mean(fail)) |>
-  pivot_longer(-method, names_to = "diagnostic", values_to = "value") |>
-  mutate(diagnostic = factor(diagnostic, levels = c("hit", "sep", "drop", "fail"),
-                              labels = c("At dispersion bound\n(fraction)",
-                                         "(Quasi-)separated\n(fraction)",
-                                         "Dropped by filter\n(fraction)",
-                                         "Failed fit\n(mean count / 500)")))
-
-ggplot(diag_long, aes(method, value, fill = method)) +
-  geom_col() +
-  scale_fill_manual(values = method_colors, guide = "none") +
-  facet_wrap(~diagnostic, scales = "free_y", nrow = 1) +
-  labs(x = NULL, y = NULL) +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
-```
-
-**Peptide-level model (bonus).** @fig-pilot-time compares the wall-clock cost
-of the penalised peptide-level model against the full 8-method pipeline on the
-same simulated replicates, and @fig-pilot-typeI compares its type I error
-under the null against the current baseline (`DB`) and its unbounded variant
-(`DU`).
-
-```{r fig-pilot-time}
-#| label: fig-pilot-time
-#| fig-cap: "Total wall-clock time per simulated replicate (500 proteins) for the full 8-method pipeline versus the penalised peptide-level model, across 10 replicates."
-#| fig-width: 4
-#| fig-height: 2.6
-time_long <- pilot |>
-  distinct(iter, t8, tpep) |>
-  pivot_longer(c(t8, tpep), names_to = "approach", values_to = "seconds") |>
-  mutate(approach = ifelse(approach == "t8", "8-method pipeline", "Peptide-level model"))
-
-ggplot(time_long, aes(approach, seconds, fill = approach)) +
-  geom_boxplot(width = 0.5) +
-  scale_fill_manual(values = c("8-method pipeline" = "#257de0",
-                                "Peptide-level model" = "#ec4647"), guide = "none") +
-  labs(x = NULL, y = "Seconds per replicate (500 proteins)")
-```
-
-```{r fig-pilot-typeI}
-#| label: fig-pilot-typeI
-#| fig-cap: "Type I error at $\\alpha=0.05$ for null proteins: the penalised peptide-level model versus the deviance-based pipeline with (DB) and without (DU) the bound at 1, pooled over 10 simulated replicates. The dashed line is the nominal 5% level."
-#| fig-width: 4
-#| fig-height: 2.6
-null_pilot <- pilot |>
-  filter(kind == "null") |>
-  summarise(`Peptide-level` = mean(p <= 0.05, na.rm = TRUE),
-            DB = mean(DB <= 0.05, na.rm = TRUE),
-            DU = mean(DU <= 0.05, na.rm = TRUE)) |>
-  pivot_longer(everything(), names_to = "method", values_to = "type5") |>
-  mutate(method = factor(method, levels = c("Peptide-level", "DB", "DU")))
-
-ggplot(null_pilot, aes(method, type5, fill = method)) +
-  geom_hline(yintercept = 0.05, linetype = "dashed", colour = "#191919") +
-  geom_col(width = 0.5) +
-  scale_fill_manual(values = c("Peptide-level" = "#257de0", DB = "#f47230", DU = "#00b894"),
-                     guide = "none") +
-  labs(x = NULL, y = "Type I error (alpha = 0.05)")
-```
-
-Across these figures, `DU` and `PU` are the ones to rule out: dropping the
-bound without changing anything else lets the achieved FDR exceed the
-nominal 5% level (up to 12% in the Mid3 scenario, @fig-fdr) and lets type I
-error climb above 5% as the number of peptides grows (@fig-strata) — the
-extra power they show in @fig-power-moderate and @fig-power-onoff is bought
-with calibration, not earned. `Rate` sits at the other extreme: always
-calibrated, but consistently the least powerful, and it depends on a
-detection-rate covariate that real pipelines may not always have.
-
-Among the remaining, safely calibrated variants (`DB`, `PB`, `Clean`,
-`Matched`, `Eff`), `Clean` stands out: it reaches or beats the others for
-moderate-effect power in most scenarios (most clearly in Pep, where it
-reaches `r formatC(simulation$modAll[simulation$scenario == "Pep" & simulation$method == "Clean"], format = "f", digits = 2)`
-against roughly 0.10 for `DB`/`PB`/`Matched`), while its type I error and
-achieved FDR stay in the same safe range as the bounded fit. It does give up some on/off power relative to
-`DB`/`Matched`/`Eff` in a few scenarios (Mid3, Mid5, Pep) — a real
-trade-off, not a free win. What tips the balance is the real data: `Clean`
-is one of only four variants (with `DU`/`PU`/`Eff`) that recovers any
-sensitivity at all on `pe` (@fig-real-spikein), where `DB`/`PB`/`Rate`/
-`Matched` find nothing, and on the mock comparisons — arguably the most
-direct real-data check of calibration, since every finding there is by
-construction a false positive — `Clean` has the lowest false-positive rate
-of all eight variants (@fig-real-mock), lower even than the bounded
-baseline. We therefore recommend `Clean` over the current `DB` baseline:
-estimate the empirical Bayes dispersion prior excluding (quasi-)separated
-fits, and do not bound the result at 1.
-
-The peptide-level model's accuracy does not justify its cost: it is roughly
-8 times slower per replicate than the entire 8-method pipeline combined
-(@fig-pilot-time), and its type I error is, if anything, worse than the
-simple deviance-based fit it was meant to improve on (@fig-pilot-typeI). We
-do not recommend it as a replacement for the protein-level variants above.
-
-## 3.4. Real data evaluation
-
-The simulation results above are complemented by the two spike-in datasets
-with a known ground truth: `pe` (E. coli spiked into a human background) and
-CPTAC (UPS1 spiked into a yeast background). Note that "differential
-abundance" and "differential detection" are related but not identical here:
-a spike-in protein is only a true positive for the count component if its
-detection rate itself differs between conditions.
-
-```{r fig-real-spikein}
-#| label: fig-real-spikein
-#| fig-cap: "Sensitivity (fraction of true positives passing BH-FDR 5%) on the CPTAC and pe spike-in datasets, by method."
-#| fig-width: 6.5
-#| fig-height: 3
-spikein <- real_res |>
-  filter(dataset %in% c("CPTAC", "PE"), npos > 0) |>
-  mutate(sensitivity = BHpos / npos, fpr = neg5)
-
-ggplot(spikein, aes(method, sensitivity, fill = method)) +
-  geom_col() +
-  scale_fill_manual(values = method_colors, guide = "none") +
-  facet_wrap(~dataset) +
-  labs(x = NULL, y = "Sensitivity (BH-FDR 5%)") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
-```
-
-```{r fig-real-spikein-fpr}
-#| label: fig-real-spikein-fpr
-#| fig-cap: "False-positive rate (raw p < 0.05) among true-negative proteins on the CPTAC and pe spike-in datasets, by method. The dashed line is the nominal 5% level."
-#| fig-width: 6.5
-#| fig-height: 3
-ggplot(spikein, aes(method, fpr, fill = method)) +
-  geom_hline(yintercept = 0.05, linetype = "dashed", colour = "#191919") +
-  geom_col() +
-  scale_fill_manual(values = method_colors, guide = "none") +
-  facet_wrap(~dataset) +
-  labs(x = NULL, y = "False-positive rate (raw p < 0.05)") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
-```
-
-The mock dataset is split at random into two groups within a single true
-condition, repeated for 30 independent splits; by construction, every
-rejection here is a false positive.
-
-```{r fig-real-mock}
-#| label: fig-real-mock
-#| fig-cap: "Mean false-positive rate under the null across 30 random within-condition splits of the mock dataset, by method. The dashed line is the nominal 5% level."
-#| fig-width: 5
-#| fig-height: 2.8
-mock <- real_res |>
-  filter(dataset == "Mock") |>
-  group_by(method) |>
-  summarise(fpr5 = mean(neg5))
-
-ggplot(mock, aes(method, fpr5, fill = method)) +
-  geom_hline(yintercept = 0.05, linetype = "dashed", colour = "#191919") +
-  geom_col() +
-  scale_fill_manual(values = method_colors, guide = "none") +
-  labs(x = NULL, y = "Mean false-positive rate (raw p < 0.05)") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))
-```
-
-# 4. RQ3 — Transfer from the course
-
-## 4.1. Method and motivation
-
-We transfer the method of modelling counts from the bulk RNA-seq part of the
-course. Here is the analogy with the problem at hand, worked through the
-course's own guiding questions:
-
-**Where else in the course did we model counts, and what was the
-"denominator" or reference for those counts? How did the course account for
-differences between samples that are not of interest, and what is their
-analogue for peptide detection?** In this project we have counts of detected
-peptides out of all peptides of a protein. In bulk RNA-seq we have counts of
-fragments of a gene. These counts are not bounded, and we have to normalise
-with an offset to correct technical differences due to sequencing depth (and
-RNA composition).
-
-**How did the course handle features that carry little or no information,
-and under which condition is removing them valid?** In the course we
-removed genes whose counts were all low. Removing them is valid provided
-that they indeed carry no information, so that normalisation has already
-been done and the low counts are not simply an artefact of a small library
-size. The analogy here is to remove peptides that carry little information
-from the data.
-
-**Which tests did the course use for count models, and how do they behave
-when an estimate diverges?** The course used a moderated F-test (or a
-moderated t-test for a single peptide).
-
-**How did the course moderate variances, and does that pipeline allow
-underdispersion?** `edgeR`'s `glmQLFit()` uses `limma::squeezeVar()` the
-same way `msqrobGlm()` does, with the difference that it does not use the
-lower bound of 1 on the moderated dispersion.
-
-**What plays the role of the nuisance effects; what do the parameters mean,
-and on what scale are they estimated?** In the course we estimate the
-logarithm of the mean with a linear model (link function $\exp()$). In RQ1
-we used a binomial distribution with a logit link.
-
-As we will see, separated data gives warnings (or errors) for this method
-transported from the course, because it was designed for unbounded counts
-rather than values bounded between 0 and $n$ (the number of detected
-peptides): it is sensitive to missing data and low variability within a
-group.
-
-Concretely, we transfer the `edgeR` quasi-likelihood pipeline. In RNA-seq
-the counts are the reads of a gene; here, the counts are the detected
-peptides of a protein. The number of peptides of a protein plays the role of
-gene length — it is the same in every sample, so it drops out when
-comparing groups. The total number of detected peptides in a sample plays
-the role of library size, reflecting technical differences such as the
-amount of material loaded; as in the course, we can correct for this with
-TMM normalisation.
-
-As in the course, we first remove proteins with little information: those
-that are never detected, always fully detected, or detected in fewer than
-two samples. This filter does not use the group labels.
-
-The dispersion is moderated across proteins with `squeezeVar`, as in
-msqrob2, but without the lower bound of 1 — so the model allows
-underdispersion. The test is the quasi-likelihood F-test, based on the
-difference in deviance, so it behaves like a likelihood ratio test.
-
-The model uses a log link, so its effect is a log rate ratio — the ratio of
-detection proportions between groups — rather than a log odds ratio. We
-therefore compare methods on p-values rather than on estimates.
-
-The analogy has a clear limit: a detection count cannot exceed the number
-of peptides, but the negative binomial model does not know this. It works
-well when detection is rare, and overestimates the variance when almost all
-peptides are detected.
-
-To separate the effect of the filter from the effect of the model, we also
-run the msqrob2 baseline and the Firth quasi-PLR test (RQ1, Section 2) on
-the same filtered proteins.
-
-## 4.2. Simulation results
+\newpage
 
 ```{r}
-R3 <- function(set, m, col) fmt3(sim_rq3_summary[sim_rq3_summary$setting == set & sim_rq3_summary$method == m, col])
-```
-
-The transferred method is evaluated on exactly the same simulated datasets
-as RQ1 (Section 2.2, settings D and F: 3 vs 3 and 10 vs 10 samples per
-group), so that RQ1 and RQ3 methods are compared on identical data.
-
-```{r}
-tab3 <- sim_rq3_summary
-tab3$method <- factor(tab3$method, levels = c("baseline_all", "firth_qplr_all", "edgeR_none", "edgeR_TMM",
-                                               "baseline_filt", "firth_qplr_filt", "edgeR_TMM_filt"))
-tab3 <- tab3[order(tab3$setting, tab3$method), ]
-knitr::kable(tab3, digits = 3, row.names = FALSE, booktabs = TRUE,
-             col.names = c("Setting", "Method", "Proteins tested", "Type I (0.05)", "Type I (0.01)",
-                           "FDP", "Power moderate", "Power on/off"),
-             caption = "RQ3 on the same simulated datasets as RQ1 (settings D: 3 vs 3 and F: 10 vs 10).")
-```
-
-With 3 samples per group (setting D), edgeR finds the most on/off proteins:
-its power is `r R3("D", "edgeR_none", "pow_onoff")`. Firth quasi-PLR has
-`r R3("D", "firth_qplr_all", "pow_onoff")` and the msqrob2 baseline has
-`r R3("D", "baseline_all", "pow_onoff")`. edgeR's F-test does not lose power
-under separation, and its type I error is close to 0.05
-(`r R3("D", "edgeR_none", "type1_05")`), because its dispersion is not
-bounded at 1.
-
-With 10 samples per group (setting F), TMM normalisation causes a problem:
-TMM assumes most proteins do not change, but in our simulation 40% of the
-proteins change, all in the same direction. TMM then removes part of the
-real effect, and the type I error rises to
-`r R3("F", "edgeR_TMM", "type1_05")`. Without normalisation it is
-`r R3("F", "edgeR_none", "type1_05")`.
-
-The filter has little effect: for the msqrob2 baseline in setting D, the
-type I error is `r R3("D", "baseline_all", "type1_05")` on all proteins and
-`r R3("D", "baseline_filt", "type1_05")` on the filtered proteins. So the
-differences between edgeR and the other methods come from the model, not
-from the filter.
-
-## 4.3. Real data evaluation
-
-On pe and CPTAC (Section 2.3), edgeR finds as many or more spike-in proteins
-than Firth, but it also gives more false positives.
-
-```{r}
-rq3_real_cols <- c("method", "n_tested", "raw05_pos", "raw05_neg", "BH05_pos", "BH05_neg")
-rq3_real_colnames <- c("Method", "Tested", "p<0.05 spike-in", "p<0.05 background",
-                        "BH 5% spike-in", "BH 5% background")
-rq3_method_keep <- c("edgeR_none", "edgeR_TMM", "edgeR_TMM_filt")
-
-pe_rq3 <- real_rq3$pe[real_rq3$pe$method %in% rq3_method_keep, rq3_real_cols]
-knitr::kable(pe_rq3, row.names = FALSE, booktabs = TRUE,
-             col.names = rq3_real_colnames, caption = "pe, condition a vs e (RQ3 edgeR transfer).")
+tab(simulation |> filter(scenario=="Mid3") |> arrange(method) |>
+ transmute(Method=method,I05=type5,I01=type1,FDR=fdp,Moderate=modAll,Switch=swAll,
+           Bound=hit,Train=train,Drop=drop),
+ "Mid3. Bound and Train are fractions of tested proteins. Drop uses all 500. No method had a failed fit.")
 ```
 
 ```{r}
-cptac_rq3 <- real_rq3$cptac[real_rq3$cptac$method %in% rq3_method_keep, rq3_real_cols]
-knitr::kable(cptac_rq3, row.names = FALSE, booktabs = TRUE,
-             col.names = rq3_real_colnames, caption = "CPTAC, 6A vs 6B (RQ3 edgeR transfer).")
+#| label: fig-power
+#| fig-cap: "BH power at 5% across scenarios. Each denominator includes all 50 proteins of the corresponding effect class."
+#| fig-height: 3.5
+simulation |> mutate(scenario=factor(scenario,levels=design$Scenario)) |>
+ select(scenario,method,Moderate=modAll,Switch=swAll) |>
+ pivot_longer(3:4,names_to="Effect") |>
+ ggplot(aes(scenario,value,fill=method))+geom_col(position="dodge")+
+ facet_grid(Effect~.,scales="free_y")+scale_fill_manual(values=method_colors)+
+ labs(x=NULL,y="Power",fill=NULL)
 ```
 
-In CPTAC, the binomial RQ1 methods find no yeast proteins at 5% FDR (Section
-2.3), while edgeR without the filter finds some:
-`r real_rq3$cptac["edgeR_none", "BH05_neg"]` without and
-`r real_rq3$cptac["edgeR_TMM", "BH05_neg"]` with TMM normalisation.
+Clean improves moderate-effect power over DB in all seven scenarios. For
+switches it gains in Pep and Both but loses in Mid3, Mid5 and Run.
+In Mid3 the loss is `r s2("Mid3","DB","swAll")` to
+`r s2("Mid3","Clean","swAll")`. Removing the floor changes both the
+variance and the reference df. A smaller posterior variance need not give
+a smaller $p$-value when the reference changes from normal to a heavier-tailed
+$t$. In Mid3 Eff and Matched have similar power despite changing the trial
+definition. Both remove about 9.5% of proteins. At three replicates
+per group, a peptide can appear invariant by chance. Excluding these
+peptides need not recover the true number of informative trials. Rate is competitive for moderate effects in Run but loses much
+of the switch signal in Base.
+
+\newpage
+
+**Estimation.** For each protein we average peptide probabilities after
+integrating over a normal sample effect by 12-point Gaussian quadrature.
+The target is the difference of the two logits of these averages. We
+multiply estimation errors by the sign of $\beta$ so negative values
+indicate attenuation. DB, DU, PB, PU and Clean share point estimates.
+Matched changes the analysed subset. Rate and Eff change the target and
+are omitted from this bias comparison.
 
 ```{r}
-mock_rq3_tab <- mock_rq3[mock_rq3$method %in% rq3_method_keep, ]
-knitr::kable(mock_rq3_tab[, c("method", "fp_rate_neg", "raw05_neg", "BH05_neg")], digits = 3,
-             row.names = FALSE, booktabs = TRUE,
-             col.names = c("Method", "Fraction p < 0.05", "Proteins p < 0.05", "BH 5% discoveries"),
-             caption = "Mock comparisons, RQ3 edgeR transfer: averages over the random splits.")
+tab(simulation |> filter(method=="DB") |>
+  transmute(Scenario=scenario,`Moderate bias`=biasM,`Moderate SD`=sdM,
+            `Switch bias`=biasS,`Switch SD`=sdS),
+ "Mean signed error and mean within-replicate SD on the marginal log odds scale.")
 ```
 
-edgeR without normalisation is slightly above the nominal 5% level
-(`r fmt3(mock_rq3$fp_rate_neg[mock_rq3$method == "edgeR_none"])`, compare
-Section 2.3's pseudo-count likelihood ratio test at a similar level), which
-is consistent with its unbounded dispersion giving up a little calibration
-for the power gain seen in Section 4.2.
+For DB, both classes show attenuation. The largest errors occur for
+switches because the pseudo-count limits the fitted log odds ratio
+even when all detections fall in one group.
 
-**Conclusion for RQ3.** Two parts of the course pipeline work well for
-peptide counts: the likelihood-ratio-type test, and allowing dispersion
-without a lower bound. This agrees with RQ1, where the likelihood ratio
-test also solved the loss of power under separation. The negative binomial
-model and TMM normalisation work less well: detection counts have an upper
-limit that the negative binomial model does not know about, and in many
-proteins the detection changes in one direction only, which breaks TMM's
-assumption that most features are unchanged.
+**Peptide-level pilot.** We fitted one penalised logistic model per protein
+with peptide intercepts and a common centred group slope. Gaussian prior
+SDs were 3 and 5, respectively. A Wald test uses the inverse penalised
+information and a normal reference. This model omits sample random effects.
+Across ten Mid5 experiments its pooled null rejection rate at 5% was
+`r fmt(mean(pilot$p[pilot$kind=="null"]<=.05,na.rm=TRUE))` compared with
+`r fmt(mean(pilot$DB[pilot$kind=="null"]<=.05))` for DB. Mean elapsed time
+per dataset was `r fmt(mean(pilot$tpep))` seconds versus
+`r fmt(mean(pilot$t8))` for the eight procedures together. The model returned a finite test for every protein. The small pilot warrants caution.
+
+```{r}
+#| label: fig-pilot
+#| fig-height: 2.4
+#| fig-cap: "Raw 5% null rejection rates by peptide count in the ten pilot datasets. Points connect pooled proportions for the same method."
+pilot |> filter(kind=="null") |> select(n,DB,DU,Peptide=p) |>
+ pivot_longer(-n,names_to="Method") |> group_by(n,Method) |>
+ summarise(rate=mean(value<=.05,na.rm=TRUE),.groups="drop") |>
+ ggplot(aes(factor(n),rate,colour=Method,group=Method))+
+ geom_hline(yintercept=.05,linetype=2)+geom_line()+geom_point()+
+ scale_colour_manual(values=c("#285d94","#c35a1d","#883b89"))+
+ labs(x="Peptides per protein",y="Null rejection rate",colour=NULL)
+```
+
+The pilot rejection rate rises to 15.25% at 30 peptides, compared with
+3.5% for DB. A shared sample effect makes detections within a sample
+dependent. Treating them as conditionally independent given peptide and
+group alone can understate uncertainty.
+
+\newpage
+
+## 3.4 Real data
+
+```{r}
+r2 <- function(k) real_res |> filter(dataset==k) |> arrange(method)
+pe2 <- r2("PE")
+ct2 <- r2("CPTAC")
+mk2 <- r2("Mock") |> group_by(method) |> summarise(raw=mean(neg5),calls=mean(BH),any=mean(BH>0))
+tab(data.frame(Method=pe2$method,E.coli=pe2$BHpos,Human=pe2$BHneg,UPS=ct2$BHpos,Yeast=ct2$BHneg,
+  Raw=mk2$raw,Calls=mk2$calls,Any=mk2$any),
+ "BH calls by species and mock performance, using the definitions in Section 2.3.")
+```
+
+DB recovers `r pe2$BHpos[1]` of 30 *E. coli* proteins and Clean recovers
+`r pe2$BHpos[5]`. Both recover five of 39 UPS proteins. DU and PU each
+call seven yeast proteins in CPTAC. Rate recovers no *E. coli* proteins.
+The sample detection fraction correlates `r round(read.csv('results/validation.csv')$rate_cor[1],3)` with the
+group indicator in `pe`, making their effects difficult to separate.
+Matched and Eff retain 89 of 100 proteins in `pe` (29 spike-ins) and
+1,243 of 1,410 in CPTAC (39 spike-ins). The table shows absolute counts
+so dropping a spike-in cannot increase the apparent recovery fraction.
+
+```{r}
+#| label: fig-mock
+#| fig-height: 3.2
+#| fig-cap: "Each point represents one within-condition split. Vertical bars show the interquartile range and the white point is the median. The upper panel uses the tested background as its denominator."
+mock_long <- real_res |> filter(dataset=="Mock") |>
+ transmute(method,iter,`Raw rejection fraction`=neg5,`BH calls`=BH) |>
+ pivot_longer(3:4,names_to="Metric") |>
+ mutate(Metric=factor(Metric,levels=c("Raw rejection fraction","BH calls")))
+ggplot(mock_long,aes(method,value))+
+ geom_hline(data=data.frame(Metric=factor("Raw rejection fraction",levels=levels(mock_long$Metric)),
+                             target=.05),aes(yintercept=target),linetype=2,colour="grey45")+
+ geom_point(aes(colour=method),alpha=.55,size=1.3,
+            position=position_jitter(width=.22,height=0,seed=725))+
+ stat_summary(fun=median,fun.min=function(x)quantile(x,.25),fun.max=function(x)quantile(x,.75),
+              geom="pointrange",shape=21,fill="white",colour="#202834")+
+ facet_grid(Metric~.,scales="free_y")+scale_colour_manual(values=method_colors,guide="none")+
+ labs(x=NULL,y=NULL)
+```
+
+Clean has the lowest raw mock rejection rate, but DU and PU have fewer
+splits with any BH discovery. These metrics capture different parts of
+the null distribution. The Mid3 and 30-peptide results rule out a blanket
+claim of calibration based on the mock averages alone.
+
+\newpage
+
+# 4. RQ3 — Transferring the RNA-seq pipeline
+
+## 4.1 Counts, exposure and assumptions
+
+As RQ2 shows, a shared sample effect can shift detection counts for many
+proteins at once. RNA-seq counts can also vary systematically across
+samples. In edgeR, sample offsets account for such shifts, the negative
+binomial model allows variance to exceed the Poisson mean, and empirical
+Bayes moderation stabilises variance estimates when replication is limited.
+Overdispersion relative to a binomial model need not imply variance above
+the Poisson mean. We therefore assess how well this approach transfers to
+bounded peptide counts by comparing calibration and power on the same data.
+
+RNA-seq models fragment counts per gene and sample relative to an
+effective library size. Here the response is the detected peptide count.
+We fit edgeR's negative binomial working model with a log link,
+
+$$
+\log\mu_{ij}=\log n_i+o_j+\gamma_{0i}+\gamma_{1i}x_j,
+\qquad \operatorname{Var}_{\mathrm{NB}}(Y_{ij})=\mu_{ij}+\phi\mu_{ij}^2.
+$$
+
+The exposure $n_i$ is fixed across samples and can be absorbed into the
+intercept. We compare zero sample offset (None) with the centred log of
+the sample total times its trimmed mean of M-values (TMM) factor. Totals
+can reflect loading, run quality or a coordinated biological shift.
+The coefficient $\gamma_{1i}$ is an adjusted log rate ratio. We compare
+tests and discovery rates across models because binomial coefficients
+are log odds ratios.
+
+The negative binomial distribution permits counts above $n_i$ and its
+variance function cannot describe binomial saturation. edgeR moderates
+a further quasi-likelihood (QL) scale across proteins and uses an approximate
+QL F-test. This scale is relative to the working count model. It has a
+different meaning from the binomial dispersion in RQ2. The comparison
+changes the mean model, variance model and test together.
+
+**Explicit analogy**
+
+We transfer the method of modelling counts from the Introduction of bulk RNA-seq lecture.
+Let us explain the analogy of that method with the one mentioned in RQ1:
+
+ In the project we model, for each protein and sample, the number of detected
+ peptides out of the $n_i$ peptides of that protein.
+ We can view the number of detected peptides as the numerator and the number of all
+ peptides in the protein as the denominator. In the bulk-RNA section of the course
+ we had counts of fragments of the gene (this is the numerator). Note that these counts are
+ not bounded, and we have several methods to normalize the counts. In the course 
+ we mentioned CPM (counts per million) and TPM (transcripts per million): these can 
+ be adapted as denominators. For the negative binomial model we used neither, because 
+ with these methods we can lose the information about certainty (1 out of 10 has the same proportion
+ as 1000 out of 10000, while 1 detection is a lot more likely to be an error than 1000 detections).
+ Thus, in RNA-seq we only use an offset (TMM method) to correct technical differences due to 
+ sequencing depth and RNA composition. For peptide counts, the analogue of the library
+ size is the total number of detected peptides per sample, which we use as the
+ TMM-normalised offset below. In the RQ2 part we model sample-level differences
+ in detection, caused for example by sample loading or instrument performance.
+
+ In the course we removed the features (genes) where all the counts were low. 
+ Removing them is valid provided that they indeed do not carry information, so that
+ we already did the normalization and the counts are not only low due to for example
+ the small library size. 
+ The analogy of this would be to remove the proteins that carry little information 
+ from the data. When we delete a feature we have to be aware that it might change the 
+ a priori distribution or the degrees of freedom in our model. Removing proteins is valid when the filter does not use the group labels, so that it is
+ independent of the test statistic under the null hypothesis.
+ 
+ In the course we used moderated F-test (or moderated t-test for only one parameter). 
+ In DESeq2 and edgeR Wald test and quasi-likelihood F-tests also appear. In RQ1 we used Wald test and
+ penalized likelihood ratio tests. As we already mentioned, Wald test becomes unreliable
+ in case of near separation (due to the Hauck–Donner effect). Likelihood ratio tests are
+ better candidates, because they compare model fits. edgeR's QL F-test is of this kind: it
+ compares the deviances of the full and reduced fits, so, like our penalised LR test, it does
+ not suffer from the Hauck–Donner effect when an estimate diverges.
+ 
+ As for moderating the variances, edgeR glmQLFit() uses limma::squeezeVar() the same way as msqrobGlm() with the 
+ difference that it does not use the lower bound 1 for the moderated dispersion. 
+ Its QL dispersion can therefore fall below one. Because this dispersion is measured relative
+ to the negative binomial variance, a value below one is not the same as binomial
+ underdispersion (see above). Later we examine the effect of this bound (and the lack of this bound).
+ 
+ In the course we estimate the logarithm of the mean with the linear model 
+ (the link function is the logarithm). In RQ1 we used binomial distribution which has logit link function.
+ 
+
+**Fit diagnostics.** In edgeR `r versions["edgeR"]` the default abundance
+trend produced non-finite values without sample offsets on both spike-in
+datasets, leaving no tested proteins. We therefore disabled the trend for
+every edgeR arm and kept the non-legacy QL fit, so all proteins share one
+prior. We saved errors and warnings for every run. All main fits returned
+finite tests for retained proteins.
+
+**Matched filtering.** We excluded proteins detected in fewer than two
+samples or fully detected in every sample, then refit all six methods
+and repeated BH on this common subset. The rule ignores labels, but
+valid post-filter inference still requires adequate null calibration
+conditional on selection. We evaluate that empirically. Firth denotes
+bounded quasi-PLR. FirthClean applies the Clean training rule to
+Firth residual deviances and uses the resulting unbounded posterior in
+the same PLR statistic.
+
+## 4.2 Paired simulations
+
+D and F reproduce RQ1's three and ten samples per group on identical seeds.
+In a sensitivity analysis we reverse the two group logits of half the
+alternatives within each effect class and peptide count. This retains
+40% non-null proteins and tests whether results depend on the direction
+of the global shift.
+
+```{r}
+methods3 <- c("baseline_all","Clean_all","firth_qplr_all","FirthClean_all","edgeR_none","edgeR_TMM")
+names3 <- c("DB","Clean","Firth","FirthClean","None","TMM")
+lab3 <- function(m) names3[match(sub("_filt$|_all$","",m),sub("_all$","",methods3))]
+main3 <- q3 |> filter(setting %in% c("D","F"),method %in% methods3) |>
+ arrange(setting,match(method,methods3))
+tab(main3 |> transmute(Set=setting,Method=lab3(method),I05=type1_05,I01=type1_01,
+  FDR=FDP,MCSE=mcseFDR,Moderate=pow_mod,Switch=pow_onoff,`n = 1`=single,`n = 30`=many),
+ "All 500 proteins per dataset, 20 replicates per setting. The final two columns give raw 5% type I error by peptide count.")
+```
+
+In D, TMM has the highest on/off power
+(`r s3("D","edgeR_TMM","pow_onoff")`), followed by None
+(`r s3("D","edgeR_none","pow_onoff")`). Both exceed 1% raw error at
+the 1% cutoff. TMM also reaches 8.7% at the 5% cutoff for $n=30$. The apparent advantage depends on which error rate matters.
+Firth has the highest moderate-effect power among these six in D.
+FirthClean reduces the raw rejection rate but also reduces on/off power
+from `r s3("D","firth_qplr_all","pow_onoff")` to
+`r s3("D","FirthClean_all","pow_onoff")`.
+
+```{r}
+#| label: fig-direction
+#| fig-cap: "Directional and balanced alternatives in F. Points show estimated FDR, with two MCSEs on each side. The dashed line marks 5%."
+#| fig-height: 2.4
+q3 |> filter(setting %in% c("F","F_balanced"),method %in% methods3) |>
+ mutate(Method=factor(lab3(method),levels=names3),
+        Direction=ifelse(setting=="F","All positive","Balanced")) |>
+ ggplot(aes(Method,FDP,colour=Direction))+
+ geom_hline(yintercept=.05,linetype=2)+
+ geom_pointrange(aes(ymin=pmax(0,FDP-2*mcseFDR),ymax=FDP+2*mcseFDR),
+                 position=position_dodge(width=.4))+
+ scale_colour_manual(values=c("#c35a1d","#285d94"))+labs(x=NULL,y="Estimated FDR",colour=NULL)
+```
+
+In F, TMM's raw type I error at 5% changes from
+`r s3("F","edgeR_TMM","type1_05")` with all effects positive to
+`r s3("F_balanced","edgeR_TMM","type1_05")` when balanced.
+FDR changes from `r s3("F","edgeR_TMM","FDP")` to
+`r s3("F_balanced","edgeR_TMM","FDP")`. None changes little across the
+two designs. This supports a sensitivity to directional shifts in TMM
+normalisation. It does not show that every unbalanced experiment will fail.
+
+```{r}
+flt <- q3 |> filter(setting %in% c("D","F"),grepl("_filt$",method)) |>
+ mutate(Method=lab3(method)) |> arrange(match(Method,names3))
+tab(flt |> select(Method,setting,I05=type1_05,FDR=FDP,Switch=pow_onoff) |>
+ pivot_wider(names_from=setting,values_from=c(I05,FDR,Switch)),
+ "Matched filter. Type I error is conditional on testing. Switch power retains all original alternatives.")
+```
+
+The filter retains an average of `r round(flt$proteins_tested[flt$setting=="D"][1],1)`
+proteins in D and `r round(flt$proteins_tested[flt$setting=="F"][1],1)`
+in F. TMM's raw 5% rate in D rises to
+`r s3("D","edgeR_TMM_filt","type1_05")`. Its FDR in F remains above 5%.
+Filtering changes the testing family and does not resolve the directional
+sensitivity.
+
+## 4.3 Spike-ins and mock splits
+
+```{r}
+p3 <- read3("real_rq3_pe")
+c3 <- read3("real_rq3_cptac")
+m3 <- read3("mock_rq3")
+a3 <- join_real(p3,c3,m3)
+a3$Subset <- ifelse(grepl("_filt$",a3$Method),"Filtered","All")
+a3$Method <- lab3(a3$Method)
+tab(a3 |> select(Subset,everything()),
+ "BH calls by species and mock performance as in Section 2.3. Methods share each subset.")
+```
+
+Filtering retains `r p3$n_tested[7]` proteins in `pe`,
+`r c3$n_tested[7]` in CPTAC and `r m3$n_tested[2]` in the mock data.
+The filtered subsets include 29 *E. coli* and 37 UPS proteins.
+For unfiltered CPTAC, TMM calls nine UPS proteins and seven yeast proteins.
+Firth calls seven UPS and no yeast proteins. Unfiltered None produces a BH
+discovery in `r sum(subset(read3("mock_runs"),method=="edgeR_none")$anyBH)`
+of 30 mock splits despite a raw rejection rate below 5%.
+
+We checked the count ceiling directly. With TMM, fitted means exceed $n_i$
+in `r round(100*p3$above_n[p3$method=="edgeR_TMM"],2)`% of protein-sample
+cells in `pe` and `r round(100*c3$above_n[c3$method=="edgeR_TMM"],2)`% in
+CPTAC. Without a sample offset the fitted group means stay within bounds
+in both datasets, although the distribution still assigns probability
+outside the feasible range. Without offsets, edgeR also warned in `pe`,
+CPTAC and the mock splits that zero sample variances had been offset away
+from zero. Identical counts across samples are common for peptides that are
+always or never detected, and such proteins carry little information about
+the negative binomial variance. We did not examine the fitted QL
+dispersions further. The transferred model can recover strong effects, but
+these checks limit its use for peptide detection.
 
 # 5. Conclusion
 
-## 5.1. Main findings
+## Recommendation for the count component
 
-**RQ1 — separation.** Three ways of avoiding separation were compared:
-adding a pseudo-count, a Bayesian fit with a Cauchy prior (`bayesglm`), and
-Firth's penalised likelihood. Firth is the only one that is both invariant
-to the reference level and, with a penalised likelihood ratio test (PLRT)
-rather than a Wald test, keeps type I error below 5% while still finding
-the most on/off proteins — the Wald test everyone else uses loses power
-under separation and depends on an arbitrary pseudo-count (Section 2.2).
-Dropping the moderated dispersion from that PLRT (as `logistf` reports it
-by default) looks attractive on power alone, but it is not safe: its type I
-error rises sharply once there is a shared sample effect, and on the real
-mock data it produces many more false discoveries than any other method
-(Section 2.3).
+**Use Firth's penalised fit with a bounded, empirically moderated
+quasi-PLR test as the primary candidate for two-group comparisons with
+separation.** Keep the current DB fit as a reference and examine
+sensitivity to the dispersion rule. The strongest evidence comes from
+the paired comparison in D. Firth raises on/off power from
+`r s3("D","baseline_all","pow_onoff")` to
+`r s3("D","firth_qplr_all","pow_onoff")` and moderate-effect power from
+`r s3("D","baseline_all","pow_mod")` to
+`r s3("D","firth_qplr_all","pow_mod")`. Its estimated FDR is
+`r s3("D","firth_qplr_all","FDP")`. It recovers 15 of 30 *E. coli* proteins
+and seven of 39 UPS proteins, with no background BH calls in those two
+comparisons. It makes at least one discovery in three of 30 mock splits.
+These observations favour it over DB for this application, without
+establishing universal 5% control.
 
-**RQ2 — dispersion.** RQ2 asked why peptide counts end up over- or
-under-dispersed, and which variance model actually gives a calibrated test.
-On the first part, the simulation and the real `pe` data point the same
-way: peptide heterogeneity pulls the dispersion below 1, a shared sample
-effect pushes it above 1, and real proteins show a mix of both, which is
-why msqrob2's current fit sends most proteins to or below the bound
-(Section 3.1).
+**Separation.** A finite coefficient alone does not ensure a useful
+Wald test. In the toy example, decreasing the pseudo-count increases the
+estimate while reducing the Wald statistic. PC quasi-LR also improves
+on/off power, reaching `r s1("pc0.1_qlr","pow_onoff")` in D. Firth
+avoids choosing a pseudo-count per sample and was invariant to the
+reference change. Its unit-dispersion PLR is too liberal in the mock data.
 
-On the second part — which of the eight variants to trust — dropping the
-bound without changing anything else (`DU`/`PU`) is unsafe: achieved FDR
-exceeds the nominal 5% in several scenarios (up to 12%, @fig-fdr) and type I
-error climbs above 5% as peptide count grows (@fig-strata), so their extra
-power in @fig-power-moderate and @fig-power-onoff is not trustworthy. Among
-the variants that stay calibrated, `Clean` — estimating the empirical Bayes
-prior while excluding (quasi-)separated fits, then not bounding the result
-— comes out on top: it matches or beats `DB`/`PB`/`Matched`/`Eff` on
-moderate-effect power in most scenarios, is one of only four variants that
-finds anything at all on the real `pe` spike-in data (@fig-real-spikein),
-and has the lowest false-positive rate of all eight variants on the mock
-comparisons (@fig-real-mock) — the most direct real-data check of
-calibration, since every mock finding is by construction a false positive.
-It does cost a little on/off power relative to `DB`/`Matched`/`Eff` in a few
-scenarios (Section 3.3), which is worth keeping in mind rather than treating
-`Clean` as a free win. The peptide-level model (Section 3.3) is a useful
-check on whether a more detailed model buys anything, but it is not one:
-its type I error is no better than the simple deviance-based fit, at
-roughly 8 times the computational cost (@fig-pilot-time, @fig-pilot-typeI).
-One finding from RQ1 is directly relevant here: Firth's fit to separated
-proteins has non-zero deviance, which inflates the dispersion prior shared
-by every protein (Section 2.2) — exactly the kind of contamination `Clean`
-is designed to remove.
+**Dispersion.** Heterogeneous peptide probabilities reduce count variance.
+A shared run effect can offset that reduction. With the PC Wald test,
+Clean improves moderate-effect power over DB across the seven RQ2 scenarios.
+We would use it as a sensitivity analysis, especially where underdispersion
+is plausible. Its 30-peptide stratum in Both and loss of switch power in
+Mid3 warrant caution. Removing the floor alone produces excess FDR for DU
+and PU in Mid3.
 
-**RQ3 — transfer from the course.** The bulk RNA-seq quasi-likelihood
-pipeline (`edgeR`) transfers only partly. The two parts that do carry over
-are a likelihood-ratio-type test and letting the dispersion go below 1: on
-the same simulated datasets as RQ1, `edgeR` keeps type I error close to
-nominal under separation without losing the power that the Wald test loses
-(Section 4.2) — the same conclusion RQ1 reaches by a different route.
-What does not transfer is the negative binomial count model itself, which
-has no notion that detections are bounded by the number of peptides, and
-TMM normalisation, which assumes most features are unchanged and so removes
-part of the real effect when a large fraction of proteins move in the same
-direction (Section 4.2); on real data this shows up as more false positives
-than the binomial methods give (Section 4.3).
+**Combined methods and transfer.** The direct comparison gives no reason to replace bounded Firth with FirthClean as a default. In D the combination loses on/off power, and in CPTAC it recovers four UPS proteins versus seven for bounded Firth. The edgeR QL tests have high switch power but make more background calls in CPTAC. TMM is sensitive to directionality, and the model can predict more detected peptides than are available. What carries over from the RNA-seq pipeline is a deviance-based (likelihood ratio type) test, which we adopt in the Firth quasi-PLR, and empirical Bayes moderation, which msqrob2 already uses. The negative binomial variance model and TMM normalisation do not transfer directly to bounded detection counts.
 
-Across all three: an unbounded, likelihood-ratio-based test is the common
-thread that both RQ1 (Firth PLRT) and RQ3 (edgeR's quasi-likelihood F-test)
-land on independently, while RQ2 narrows down which variance estimate that
-test should actually use.
+## Limits of the evidence
 
-## 5.2. Recommendations
+The simulation grids vary effect size, direction and prevalence. Absolute
+power estimates from different grids are not paired comparisons. D and F
+have only 20 independent replicates each. Shared sample effects make
+individual proteins dependent, so additional proteins cannot substitute
+for more independent experiments. The quasi-PLR reference is approximate,
+especially near separation. The peptide pilot lacks sample random effects.
+Spike-ins proxy changes in abundance, and overlapping mock splits only
+probe null behaviour. Further validation should prioritise independent
+null datasets, proteins with many peptides and designs with more than
+two conditions.
 
-For separation (RQ1), we recommend replacing the current pseudo-count Wald
-test with Firth's penalised likelihood and a penalised likelihood ratio
-test on the moderated dispersion — never Firth without that moderation,
-since Section 2.3 shows it is unsafe on real data.
+# References
 
-From the dispersion side (RQ2) alone: we recommend `Clean` — compute the
-empirical Bayes dispersion prior excluding (quasi-)separated fits, and do
-not bound the result at 1. It keeps type I error and achieved FDR as close
-to nominal as the current bounded fit, gains power for moderate effects in
-most scenarios, and is among the few variants that find any real signal at
-all on `pe` while also having the lowest false-positive rate of all eight
-variants on the mock comparisons. We would suggest msqrob2 move to this
-variant, keeping the current deviance-based bounded fit as a fallback only
-where the alternative is not feasible — for example, if (quasi-)separation
-cannot be flagged reliably enough to exclude it from the prior, or if the
-sample-level detection-rate covariate used by `Rate` is preferred for other
-reasons. We would not recommend `DU` or `PU` (dropping the bound without
-also excluding separated fits from the prior): the same simulations show
-this breaches the nominal false discovery rate.
+Finak, G. et al. (2015). MAST: a flexible statistical framework for
+assessing transcriptional changes and characterizing heterogeneity in
+single-cell RNA sequencing data. *Genome Biology* 16, 278.
 
-RQ3 does not propose replacing msqrob2's binomial model with `edgeR`'s
-negative binomial one — the real-data false positives in Section 4.3 argue
-against that — but it independently confirms two of the choices RQ1 and RQ2
-already point to: test with a likelihood-ratio-type statistic, and do not
-force the dispersion to stay above 1.
+Firth, D. (1993). Bias reduction of maximum likelihood estimates.
+*Biometrika* 80, 27–38.
 
-Taken together, the recommendation for msqrob2's count component is Firth's
-penalised fit (RQ1) combined with a penalised likelihood ratio test on
-whichever dispersion estimator Section 3 identifies as best calibrated
-(RQ2) — a combination none of the three research questions argues against,
-and that two of them (RQ1 and RQ3) arrive at independently.
+Gelman, A., Jakulin, A., Pittau, M. G. and Su, Y.-S. (2008). A weakly
+informative default prior distribution for logistic and other regression
+models. *The Annals of Applied Statistics* 2, 1360–1383.
 
-## 5.3. Limitations
+Goeminne, L. J. E., Sticker, A., Martens, L., Gevaert, K. and Clement, L.
+(2020). MSqRob takes the missing hurdle: uniting intensity- and count-based
+proteomics. *Analytical Chemistry* 92, 6278–6287.
 
-RQ1 and RQ2 do not share one simulation grid: RQ2's seven scenarios
-(Section 1.4) and RQ1/RQ3's six settings A–F (Section 2.2) both vary peptide
-heterogeneity and a sample effect in the same way, but were built
-independently and are not numerically comparable protein-for-protein. A
-result that depends on this difference rather than on the method being
-compared cannot be ruled out.
+Heinze, G. and Schemper, M. (2002). A solution to the problem of separation
+in logistic regression. *Statistics in Medicine* 21, 2409–2419.
 
-Within each grid, the design is not a full factorial: RQ2's seven scenarios
-and RQ1/RQ3's six settings were both chosen to vary one or two factors at a
-time instead of crossing every level of sample size, peptide heterogeneity
-and sample effect, to keep the number of replicates — and the runtime —
-within reach. A combination we did not simulate could behave differently.
+Kosmidis, I. and Firth, D. (2021). Jeffreys-prior penalty, finiteness and
+shrinkage in binomial-response generalized linear models. *Biometrika* 108,
+71–82.
 
-RQ1's ground truth for `pe` identifies E. coli proteins from their gene
-name's first letter (lower-case for E. coli, upper-case for human), while
-RQ2 and RQ3 use the UniProt-based species lookup of Section 1.1; the two do
-not necessarily agree on every protein, so the RQ1 and RQ2/RQ3 real-data
-tables for `pe` are not built from quite the same ground truth.
+McCullagh, P. and Nelder, J. A. (1989). *Generalized Linear Models*, 2nd
+ed. Chapman & Hall.
 
-RQ3's transferred `edgeR` pipeline was evaluated only on the two RQ1
-settings with the most samples per group (D and F); its behaviour under
-RQ2's dispersion-focused scenarios, or under RQ1's more extreme settings (A
-to C), was not checked.
-
-Deciding which peptides count as "always" or "never" detected is a hard
-cutoff: detected in literally every sample, or in none. A peptide detected
-in 19 out of 20 samples is treated as fully informative, even though it is
-barely more variable than one detected in all 20.
-
-On real data, ground truth comes from the experimental design, not from
-direct observation: a spike-in protein is only a true positive for the
-count component if its detection rate itself changes between conditions,
-which is a different and weaker thing than its abundance changing. The mock
-comparisons only check the null side — they say nothing about power, since
-there is no true effect in that data by construction.
-
-The peptide-level model is evaluated on only 10 simulated replicates,
-partly because of its runtime (@fig-pilot-time) and partly because it does
-not plug into the shared `test_all()` harness, so its numbers are less
-precise than the eight main variants and should be read as indicative
-rather than final. Finally, the species labels used for `pe` come from an
-online UniProt lookup: if that lookup is unavailable, the real-data
-comparison for `pe` quietly loses its ground truth rather than failing,
-which is worth keeping in mind before taking Section 3.4 at face value.
+Smyth, G. K. (2004). Linear models and empirical Bayes methods for assessing
+differential expression in microarray experiments. *Statistical
+Applications in Genetics and Molecular Biology* 3, Article 3.

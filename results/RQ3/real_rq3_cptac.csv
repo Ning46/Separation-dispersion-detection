@@ -1,8 +1,13 @@
-"method","n_tested","raw05_pos","raw05_neg","BH05_pos","BH05_neg","fp_rate_neg"
-"baseline_all",1410,18,4,5,0,0.00291757840991977
-"baseline_filt",1193,19,4,5,0,0.00346020761245675
-"edgeR_none",0,0,0,0,0,NA
-"edgeR_TMM",1410,20,44,9,7,0.0320933625091174
-"edgeR_TMM_filt",1193,20,40,11,0,0.0346020761245675
-"firth_qplr_all",1410,20,14,7,0,0.0102115244347192
-"firth_qplr_filt",1193,20,12,7,0,0.0103806228373702
+"dataset","iter","method","warning","error","above_n","n_tested","removed","failed","n_pos","n_neg","raw05_pos","raw05_neg","BH05_pos","BH05_neg","fp_rate_neg","anyBH"
+"cptac",1,"baseline_all","","",NA,1410,0,0,39,1371,18,4,5,0,0.00291757840991977,1
+"cptac",1,"Clean_all","","",NA,1410,0,0,39,1371,19,5,5,0,0.00364697301239971,1
+"cptac",1,"firth_qplr_all","","",NA,1410,0,0,39,1371,20,14,7,0,0.0102115244347192,1
+"cptac",1,"FirthClean_all","","",NA,1410,0,0,39,1371,20,9,4,0,0.00656455142231947,1
+"cptac",1,"edgeR_none","Zero sample variances detected, have been offset away from zero","",0,1410,0,0,39,1371,19,38,7,7,0.0277169948942378,1
+"cptac",1,"edgeR_TMM","","",0.0553191489361702,1410,0,0,39,1371,20,46,9,7,0.0335521517140773,1
+"cptac",1,"baseline_filt","","",NA,1193,217,0,37,1156,19,4,5,0,0.00346020761245675,1
+"cptac",1,"Clean_filt","","",NA,1193,217,0,37,1156,19,5,5,0,0.00432525951557093,1
+"cptac",1,"firth_qplr_filt","","",NA,1193,217,0,37,1156,20,12,7,0,0.0103806228373702,1
+"cptac",1,"FirthClean_filt","","",NA,1193,217,0,37,1156,20,9,5,0,0.00778546712802768,1
+"cptac",1,"edgeR_none_filt","Zero sample variances detected, have been offset away from zero","",0,1193,217,0,37,1156,19,38,10,5,0.0328719723183391,1
+"cptac",1,"edgeR_TMM_filt","","",0.0217937971500419,1193,217,0,37,1156,20,36,12,4,0.0311418685121107,1

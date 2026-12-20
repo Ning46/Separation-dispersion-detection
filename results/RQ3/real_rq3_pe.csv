@@ -1,8 +1,13 @@
-"method","n_tested","raw05_pos","raw05_neg","BH05_pos","BH05_neg","fp_rate_neg"
-"baseline_all",100,18,0,8,0,0
-"baseline_filt",89,18,0,9,0,0
-"edgeR_none",0,0,0,0,0,NA
-"edgeR_TMM",100,18,10,13,1,0.142857142857143
-"edgeR_TMM_filt",0,0,0,0,0,NA
-"firth_qplr_all",100,23,0,15,0,0
-"firth_qplr_filt",89,23,0,15,0,0
+"dataset","iter","method","warning","error","above_n","n_tested","removed","failed","n_pos","n_neg","raw05_pos","raw05_neg","BH05_pos","BH05_neg","fp_rate_neg","anyBH"
+"pe",1,"baseline_all","","",NA,100,0,0,30,70,18,0,8,0,0,1
+"pe",1,"Clean_all","","",NA,100,0,0,30,70,24,0,14,0,0,1
+"pe",1,"firth_qplr_all","","",NA,100,0,0,30,70,23,0,15,0,0,1
+"pe",1,"FirthClean_all","","",NA,100,0,0,30,70,23,0,15,0,0,1
+"pe",1,"edgeR_none","Zero sample variances detected, have been offset away from zero","",0,100,0,0,30,70,21,2,14,0,0.0285714285714286,1
+"pe",1,"edgeR_TMM","","",0.0525,100,0,0,30,70,17,6,13,0,0.0857142857142857,1
+"pe",1,"baseline_filt","","",NA,89,11,0,29,60,18,0,9,0,0,1
+"pe",1,"Clean_filt","","",NA,89,11,0,29,60,24,0,14,0,0,1
+"pe",1,"firth_qplr_filt","","",NA,89,11,0,29,60,23,0,15,0,0,1
+"pe",1,"FirthClean_filt","","",NA,89,11,0,29,60,23,0,15,0,0,1
+"pe",1,"edgeR_none_filt","Zero sample variances detected, have been offset away from zero","",0,89,11,0,29,60,22,2,14,0,0.0333333333333333,1
+"pe",1,"edgeR_TMM_filt","Zero sample variances detected, have been offset away from zero","",0.0154494382022472,89,11,0,29,60,16,2,11,0,0.0333333333333333,1

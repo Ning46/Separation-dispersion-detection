@@ -1,42 +1,5 @@
-# --- Load packages ---
-#
-library("QFeatures")
-library("dplyr")
-library("tidyr")
-library("ggplot2")
-library("msqrob2")
-library("stringr")
-library("ExploreModelMatrix")
-library("MsCoreUtils")
-library("matrixStats")
-library("patchwork")
-library("kableExtra")
-library("ComplexHeatmap")
-library("purrr")
-library("tibble")
-library("scater")
-install.packages(c(
- "limma",
- "arm",
- "brglm2",
- "logistf",
- "lme4"
-))
-library("ggcorrplot")
-library("limma")
-library("arm")
-library("brglm2")
-library("logistf")
-library("lme4")
-#
-# # --- Parallelisation ---
-#
-library("BiocParallel")
-register(SerialParam())
-
-
-# --- Simulation ---
-
+library(brglm2)
+library(logistf)
 source("evaluation.R", local = TRUE)
 
 # RQ1-specific fitters
@@ -58,7 +21,7 @@ fit_bayes <- function(y, n, X) {
 
 fit_bayes_withoutscale <- function(y, n, X) {
   f <- suppressWarnings(
-    arm::bayesglm(cbind(y, n - y) ~ X[, -1], family = binomial(), scale=FALSE)
+    arm::bayesglm(cbind(y, n - y) ~ X[, -1], family = binomial(), scaled=FALSE)
   )
   
   V <- vcov(f)

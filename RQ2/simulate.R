@@ -1,8 +1,13 @@
 source("RQ2/models.R")
 set.seed(261210)
-grid <- data.frame(scenario=c("Base","Pep","Run","Both","Mid3","Mid10","Mid5"),r=c(5,5,5,5,3,10,5),b=c(0,3,0,3,1,1,1),u=c(0,0,.5,.5,.5,.5,.5))
-write.csv(grid,"results/RQ2/design.csv",row.names=FALSE)
+grid <- data.frame(scenario=c("Base","Pep","Run","Both","Mid3","Mid10","Mid5"),
+                   r=c(5,5,5,5,3,10,5),
+                   b=c(0,3,0,3,1,1,1),
+                   u=c(0,0,.5,.5,.5,.5,.5)
+                   )
+
 # Keep the summaries for each independently generated experiment.
+write.csv(grid,"results/RQ2/design.csv",row.names=FALSE)
 B <- 150L
 score <- function(t,s){
   use <- !is.na(t$sep)
@@ -38,7 +43,9 @@ totals <- list()
 for(i in seq_len(nrow(grid))){
   t0 <- proc.time()
   l <- lapply(1:B,function(j) one(i,j))
+  stopifnot(all(vapply(l,function(a) identical(rownames(a$tab),rownames(l[[1]]$tab)),logical(1))))
   scores <- do.call(rbind,lapply(l,"[[","scores"))
+  scores[scores$method %in% c("Rate","Eff"),c("biasM","sdM","biasS","sdS")] <- NA_real_
   tab <- Reduce("+",lapply(l,"[[","tab"))
   hist <- Reduce("+",lapply(l,"[[","hist"))
   colnames(hist) <- scores$method[1:8]

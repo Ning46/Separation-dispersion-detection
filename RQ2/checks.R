@@ -1,5 +1,5 @@
 source("RQ2/models.R")
-a <- readRDS("results/pe.rds")
+a <- readRDS("results/inputs/pe.rds")
 X <- model.matrix(~a$group)
 F0 <- lapply(seq_along(a$n),function(i)fit_baseline(a$Y[i,],a$n[i],X))
 phi <- sapply(F0,"[[","dispersion")

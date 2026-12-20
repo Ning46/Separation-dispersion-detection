@@ -3,7 +3,7 @@ run_parallel <- function(X, FUN, cores = 1L) {
     cl <- parallel::makeCluster(cores)
     on.exit(parallel::stopCluster(cl))
     # Workers start as bare R sessions: attach whatever packages the calling
-    # session has attached (brglm2, arm, logistf, msqrob2, ...), so unqualified
+    # session has attached (brglm2, arm, logistf, msqrob2, and so on), so unqualified
     # calls like brglmFit() resolve there too, not just qualified pkg::fun() calls.
     pkgs <- .packages()
     parallel::clusterCall(cl, function(pkgs) {
@@ -99,7 +99,7 @@ test_contrast <- function(fits, L, bound = TRUE) {
 # 2. Shared evaluation of p-values against simulated or real labels
 # Apply the same testing thresholds to per-protein p-values from any method.
 evaluate_tests <- function(p) {
-  valid <- is.finite(p)
+  valid <- is.finite(p) & p >= 0 & p <= 1
   raw05 <- valid & p <= 0.05
   raw01 <- valid & p <= 0.01
   reject <- rep(FALSE, length(p))
@@ -112,14 +112,14 @@ evaluate_tests <- function(p) {
 simulation_metrics <- function(tests, null, moderate, switch_like) {
   tested_null <- tests$valid & null
   rejected <- tests$reject
-  power <- function(group) sum(rejected & group) / max(1, sum(group))
+  power <- function(group) if(any(group) && any(tests$valid)) mean(rejected[group]) else NA_real_
 
   c(n0 = sum(tested_null),
     fp5 = sum(tests$raw05[tested_null]),
     fp1 = sum(tests$raw01[tested_null]),
     type5 = mean(tests$raw05[tested_null]),
     type1 = mean(tests$raw01[tested_null]),
-    fdp = sum(rejected & null) / max(1, sum(rejected)),
+    fdp = if(!any(tests$valid)) NA_real_ else sum(rejected & null) / max(1, sum(rejected)),
     mod = power(tests$valid & moderate),
     sw = power(tests$valid & switch_like),
     modAll = power(moderate),

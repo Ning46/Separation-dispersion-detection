@@ -1,3 +1,4 @@
+dir.create("results/RQ2", recursive=TRUE, showWarnings=FALSE)
 source("evaluation.R", local = TRUE)
 
 # Adapted from the group's simulate_dataset. Keep D and the shared run effect.
@@ -25,10 +26,10 @@ simulate_D <- function(r,b,u,N=500){
 gh <- statmod::gauss.quad.prob(12,dist="normal")
 # Exact two-group fit for the baseline; optionally fit one sample covariate
 # by weighted group centering (Schur complement in Fisher scoring).
-rawfit <- function(d,adjust=FALSE){
+rawfit <- function(d,adjust=FALSE,prior=.1){
   Y <- d$Y
-  N <- d$n+0.2
-  A <- Y+0.1
+  N <- d$n+2*prior
+  A <- Y+prior
   g <- d$x==1
   sums <- function(M) cbind(rowSums(M[,!g,drop=FALSE]),rowSums(M[,g,drop=FALSE]))
   expand <- function(M) M[,1L+d$x,drop=FALSE]
@@ -37,7 +38,7 @@ rawfit <- function(d,adjust=FALSE){
   edge <- (means==0|means==d$n)
   constant <- rowSums(Y)==0|rowSums(Y)==d$n*ncol(Y)
   sep <- ifelse(constant,"flat",ifelse(rowSums(edge)==2,"complete",ifelse(rowSums(edge)==1,"quasi","regular")))
-  B <- qlogis((means+.1)/N)
+  B <- qlogis((means+prior)/N)
   eta <- expand(B)
   ok <- rep(TRUE,nrow(Y))
   extra <- 0

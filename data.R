@@ -60,6 +60,7 @@ read_pe <- function() {
        Y = counts, n = total, wrong = 1L * !is.na(assay(proteins)))
 }
 
+dir.create("results/inputs", recursive=TRUE, showWarnings=FALSE)
 # Source from the repository root; raw DDA tables are in data/.
 cptac_file <- "data/peptides.txt"
 mock_file <- "data/peptides9vs9.txt"
@@ -76,6 +77,6 @@ stopifnot(identical(tabulate(cptac$group + 1L, nbins = 2L), c(3L, 3L)))
 mock <- read_dda(mock_file, "^Intensity\\.OR\\.", "Contaminant", expected_samples = 9L)
 pe_data <- read_pe()
 
-saveRDS(cptac, "results/cptac.rds")
-saveRDS(mock, "results/mock.rds")
-saveRDS(pe_data, "results/pe.rds")
+saveRDS(cptac, "results/inputs/cptac.rds")
+saveRDS(mock, "results/inputs/mock.rds")
+saveRDS(pe_data, "results/inputs/pe.rds")
