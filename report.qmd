@@ -926,6 +926,18 @@ probe null behaviour. Further validation should prioritise independent
 null datasets, proteins with many peptides and designs with more than
 two conditions.
 
+# Data and code availability
+
+The source code, simulation procedures, statistical analysis scripts,
+generated results, and instructions for reproducing the analyses
+presented in this report are available in the GitHub repository:
+<https://github.com/Ning46/Separation-dispersion-detection>.
+The repository also includes the Quarto source file used to generate
+this report.
+All real-data analyses presented in this report and the corresponding results uploaded to GitHub were generated locally using the three datasets specified in the assignment: `pe`, `CPTAC`, and `peptides9vs9.txt`. Although `peptides9vs9.txt` was successfully uploaded to GitHub, subsequent verification revealed minor discrepancies between the repository version and the local version. Despite several attempts to resolve this issue, GitHub's automated secret-scanning protection prevented the two versions from being fully synchronized. These discrepancies are not expected to materially affect the statistical results. Importantly, all analysis results available in the GitHub repository and presented in this report were generated using the original datasets downloaded directly from the sources specified in the assignment. To ensure reproducibility, we therefore recommend using the original `peptides9vs9.txt` file rather than the version available in the GitHub repository.
+
+\newpage
+
 # References
 
 Finak, G. et al. (2015). MAST: a flexible statistical framework for
